@@ -1,6 +1,6 @@
 # Fun Apps Monorepo
 
-This repo contains three Vite apps:
+This repo contains these Vite apps:
 
 - Launcher app (apps/launcher)
 - Bible Reading Tracker (apps/bible-tracker)
@@ -90,6 +90,60 @@ The Bible Tracker dev server runs on port 5174.
 cd apps/bible-tracker
 npm run build
 ```
+
+### How it's organized
+
+```
+apps/bible-tracker/src/
+  App.jsx              sign-in, loading/saving, top bar, tabs, celebrations
+  pages/               Reading, Analytics, Discoveries, Settings
+  components/          charts, sheets, new-plan flow, Bible Wrapped, confetti
+  lib/                 dates (local time), plans, stats (all analytics), reminders, uploaded art
+  art/                 the watercolor painter (bookArt.js) and each book's palette, symbol and epithet
+  data/                the 66 books, the chronological plan, discoveries
+```
+
+Data lives in Firestore at `users/{uid}/apps/bible-tracker` (plans, readings, settings) and
+`users/{uid}/apps/bible-tracker-reminders` (reminder times and this person's devices).
+
+### Book artwork
+
+Every book gets a generated watercolor painting (washes, vines, and the book's symbol). To use your
+own art for any book, upload it from **Admin** (link at the bottom of the Fun Apps home page, or
+`/fun-apps/#admin`). Uploaded images replace the generated ones right away. Removing one goes back to
+the painting.
+
+### Reminders (one-time setup)
+
+Reminders are Web Push notifications sent by the scheduled workflow
+`.github/workflows/bible-reminders.yml` (every 10 minutes). Until the three secrets below exist it
+does nothing, and the app tells people to use **Add to calendar** instead.
+
+1. Generate a key pair (run anywhere with Node):
+   `npx web-push generate-vapid-keys`
+2. Firebase console → Project settings → **Service accounts** → **Generate new private key**.
+3. GitHub → this repo → Settings → Secrets and variables → Actions → **New repository secret**, add:
+   - `VITE_VAPID_PUBLIC_KEY`: the public key from step 1
+   - `VAPID_PRIVATE_KEY`: the private key from step 1
+   - `FIREBASE_SERVICE_ACCOUNT`: the entire JSON file from step 2
+4. Re-run **Deploy GitHub Pages** (so the app is built with the public key), then turn on reminders
+   in the Bible Tracker's Settings.
+
+On iPhone, notifications only work from the Home Screen app (Share → Add to Home Screen, iOS 16.4+).
+
+## Admin (asset library)
+
+`/fun-apps/#admin`, also linked in the launcher footer. Sign in with Google. Access is granted by a
+Firestore document, which only someone with Firebase console access can create:
+
+1. Open the admin page and sign in. It shows your user ID.
+2. Firebase console → Firestore → start collection `admins` → document ID = that user ID (add any field).
+3. Deploy the rules once (from this `fun-apps/` folder): `firebase deploy --only firestore:rules,storage`.
+   The first deploy may ask to let Storage rules read Firestore; say yes.
+
+Uploads are resized in the browser (max 1600px, WebP), stored in Storage under `app-assets/{app}/`,
+and listed in Firestore `appAssets/{app}`. To add another app's assets, add it to
+`apps/launcher/src/admin/registry.ts`.
 
 ## Grade Estimator App
 

@@ -1,0 +1,45 @@
+name: Bible reading reminders
+
+# Sends the Bible Tracker's reminder notifications. Runs every 10 minutes; each user's
+# reminder goes out on the first run after their chosen time (GitHub may delay runs a little).
+# Does nothing until the secrets below are added (see fun-apps/README.md → Reminders).
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bible-reminders
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: fun-apps/scripts/bible-reminders
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: fun-apps/scripts/bible-reminders/package-lock.json
+
+      - name: Install
+        working-directory: fun-apps/scripts/bible-reminders
+        run: npm ci --omit=dev --no-audit --no-fund
+
+      - name: Send due reminders
+        working-directory: fun-apps/scripts/bible-reminders
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+        run: node send.mjs

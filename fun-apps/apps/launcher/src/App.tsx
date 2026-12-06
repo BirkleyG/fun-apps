@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 
 const getAppUrl = (envUrl: string | undefined, productionPath: string, devPort: number) => {
@@ -126,7 +126,27 @@ type AppTile = {
   accent: string;
 };
 
+const AdminPage = lazy(() => import("./admin/AdminPage"));
+const isAdminHash = () => window.location.hash.replace(/^#\/?/, "") === "admin";
+
 export default function App() {
+  const [admin, setAdmin] = useState(isAdminHash);
+  useEffect(() => {
+    const onHash = () => { setAdmin(isAdminHash()); window.scrollTo(0, 0); };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  if (admin) {
+    return (
+      <Suspense fallback={<div className="page" style={{ padding: 40, color: "var(--muted)" }}>Loading admin…</div>}>
+        <AdminPage />
+      </Suspense>
+    );
+  }
+  return <Launcher />;
+}
+
+function Launcher() {
   const apps: AppTile[] = [
     {
       title: "Bible Tracker",
@@ -251,6 +271,9 @@ export default function App() {
         </div>
         <MeetingScribePanel />
       </main>
+      <footer className="site-foot">
+        <a href="#admin">Admin</a>
+      </footer>
     </div>
   );
 }

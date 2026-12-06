@@ -1,0 +1,97 @@
+// The 66 books, with testament and genre.
+export const BIBLE_BOOKS = [
+  {name:"Genesis",chapters:50,testament:"OT",category:"pentateuch"},
+  {name:"Exodus",chapters:40,testament:"OT",category:"pentateuch"},
+  {name:"Leviticus",chapters:27,testament:"OT",category:"pentateuch"},
+  {name:"Numbers",chapters:36,testament:"OT",category:"pentateuch"},
+  {name:"Deuteronomy",chapters:34,testament:"OT",category:"pentateuch"},
+  {name:"Joshua",chapters:24,testament:"OT",category:"historical"},
+  {name:"Judges",chapters:21,testament:"OT",category:"historical"},
+  {name:"Ruth",chapters:4,testament:"OT",category:"historical"},
+  {name:"1 Samuel",chapters:31,testament:"OT",category:"historical"},
+  {name:"2 Samuel",chapters:24,testament:"OT",category:"historical"},
+  {name:"1 Kings",chapters:22,testament:"OT",category:"historical"},
+  {name:"2 Kings",chapters:25,testament:"OT",category:"historical"},
+  {name:"1 Chronicles",chapters:29,testament:"OT",category:"historical"},
+  {name:"2 Chronicles",chapters:36,testament:"OT",category:"historical"},
+  {name:"Ezra",chapters:10,testament:"OT",category:"historical"},
+  {name:"Nehemiah",chapters:13,testament:"OT",category:"historical"},
+  {name:"Esther",chapters:10,testament:"OT",category:"historical"},
+  {name:"Job",chapters:42,testament:"OT",category:"wisdom"},
+  {name:"Psalms",chapters:150,testament:"OT",category:"wisdom"},
+  {name:"Proverbs",chapters:31,testament:"OT",category:"wisdom"},
+  {name:"Ecclesiastes",chapters:12,testament:"OT",category:"wisdom"},
+  {name:"Song of Solomon",chapters:8,testament:"OT",category:"wisdom"},
+  {name:"Isaiah",chapters:66,testament:"OT",category:"major-prophets"},
+  {name:"Jeremiah",chapters:52,testament:"OT",category:"major-prophets"},
+  {name:"Lamentations",chapters:5,testament:"OT",category:"major-prophets"},
+  {name:"Ezekiel",chapters:48,testament:"OT",category:"major-prophets"},
+  {name:"Daniel",chapters:12,testament:"OT",category:"major-prophets"},
+  {name:"Hosea",chapters:14,testament:"OT",category:"minor-prophets"},
+  {name:"Joel",chapters:3,testament:"OT",category:"minor-prophets"},
+  {name:"Amos",chapters:9,testament:"OT",category:"minor-prophets"},
+  {name:"Obadiah",chapters:1,testament:"OT",category:"minor-prophets"},
+  {name:"Jonah",chapters:4,testament:"OT",category:"minor-prophets"},
+  {name:"Micah",chapters:7,testament:"OT",category:"minor-prophets"},
+  {name:"Nahum",chapters:3,testament:"OT",category:"minor-prophets"},
+  {name:"Habakkuk",chapters:3,testament:"OT",category:"minor-prophets"},
+  {name:"Zephaniah",chapters:3,testament:"OT",category:"minor-prophets"},
+  {name:"Haggai",chapters:2,testament:"OT",category:"minor-prophets"},
+  {name:"Zechariah",chapters:14,testament:"OT",category:"minor-prophets"},
+  {name:"Malachi",chapters:4,testament:"OT",category:"minor-prophets"},
+  {name:"Matthew",chapters:28,testament:"NT",category:"gospels"},
+  {name:"Mark",chapters:16,testament:"NT",category:"gospels"},
+  {name:"Luke",chapters:24,testament:"NT",category:"gospels"},
+  {name:"John",chapters:21,testament:"NT",category:"gospels"},
+  {name:"Acts",chapters:28,testament:"NT",category:"acts"},
+  {name:"Romans",chapters:16,testament:"NT",category:"pauline"},
+  {name:"1 Corinthians",chapters:16,testament:"NT",category:"pauline"},
+  {name:"2 Corinthians",chapters:13,testament:"NT",category:"pauline"},
+  {name:"Galatians",chapters:6,testament:"NT",category:"pauline"},
+  {name:"Ephesians",chapters:6,testament:"NT",category:"pauline"},
+  {name:"Philippians",chapters:4,testament:"NT",category:"pauline"},
+  {name:"Colossians",chapters:4,testament:"NT",category:"pauline"},
+  {name:"1 Thessalonians",chapters:5,testament:"NT",category:"pauline"},
+  {name:"2 Thessalonians",chapters:3,testament:"NT",category:"pauline"},
+  {name:"1 Timothy",chapters:6,testament:"NT",category:"pauline"},
+  {name:"2 Timothy",chapters:4,testament:"NT",category:"pauline"},
+  {name:"Titus",chapters:3,testament:"NT",category:"pauline"},
+  {name:"Philemon",chapters:1,testament:"NT",category:"pauline"},
+  {name:"Hebrews",chapters:13,testament:"NT",category:"general-epistles"},
+  {name:"James",chapters:5,testament:"NT",category:"general-epistles"},
+  {name:"1 Peter",chapters:5,testament:"NT",category:"general-epistles"},
+  {name:"2 Peter",chapters:3,testament:"NT",category:"general-epistles"},
+  {name:"1 John",chapters:5,testament:"NT",category:"general-epistles"},
+  {name:"2 John",chapters:1,testament:"NT",category:"general-epistles"},
+  {name:"3 John",chapters:1,testament:"NT",category:"general-epistles"},
+  {name:"Jude",chapters:1,testament:"NT",category:"general-epistles"},
+  {name:"Revelation",chapters:22,testament:"NT",category:"revelation"},
+];
+
+export const BOOK_CATS = {
+  all:               {label:"All Books"},
+  ot:                {label:"Old Testament"},
+  nt:                {label:"New Testament"},
+  pentateuch:        {label:"Pentateuch"},
+  historical:        {label:"Historical"},
+  wisdom:            {label:"Wisdom & Poetry"},
+  "major-prophets":  {label:"Major Prophets"},
+  "minor-prophets":  {label:"Minor Prophets"},
+  gospels:           {label:"Gospels"},
+  acts:              {label:"Acts"},
+  pauline:           {label:"Pauline Epistles"},
+  "general-epistles":{label:"General Epistles"},
+  revelation:        {label:"Revelation"},
+};
+
+export function catFilter(b, cat) {
+  if (cat==="all") return true;
+  if (cat==="ot") return b.testament==="OT";
+  if (cat==="nt") return b.testament==="NT";
+  return b.category===cat;
+}
+
+export const TOTAL_CHAPTERS = BIBLE_BOOKS.reduce((a, b) => a + b.chapters, 0);
+export const BOOK_BY_NAME = Object.fromEntries(BIBLE_BOOKS.map((b, i) => [b.name, { ...b, index: i }]));
+export const getBook = (ch) => { const p = ch.split(" "); return p.slice(0, -1).join(" "); };
+export const getChapterNum = (ch) => Number(ch.split(" ").pop());

@@ -1,9 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" fill="#151517"/>
-  <rect x="14" y="20" width="100" height="88" rx="6" fill="#E5E2C0"/>
-  <rect x="20" y="26" width="88" height="76" rx="4" fill="#151517" opacity="0.08"/>
-  <rect x="60" y="20" width="8" height="88" fill="#DDCC32"/>
-  <rect x="28" y="40" width="32" height="8" fill="#8F1A1A"/>
-  <rect x="28" y="56" width="40" height="6" fill="#151517" opacity="0.5"/>
-  <rect x="28" y="68" width="34" height="6" fill="#151517" opacity="0.4"/>
+  <defs>
+    <radialGradient id="g" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#4f8457"/><stop offset="1" stop-color="#2c5236"/></radialGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#g)"/>
+  <circle cx="92" cy="34" r="22" fill="#c9a25a" opacity="0.28"/>
+  <path d="M64 44C54 36 36 35 24 39V90C36 86 54 87 64 95C74 87 92 86 104 90V39C92 35 74 36 64 44Z" fill="#f7f3e6"/>
+  <path d="M64 44V95" stroke="#c9b98f" stroke-width="2.5"/>
+  <path d="M33 52c8-2 16-2 23 1M33 62c8-2 16-2 23 1M33 72c8-2 16-2 23 1M72 53c7-3 15-3 23-1M72 63c7-3 15-3 23-1" stroke="#b9b08f" stroke-width="2" fill="none" stroke-linecap="round"/>
+  <path d="M64 44C66 30 76 20 92 17C90 31 80 41 64 44Z" fill="#9dbb7e"/>
+  <path d="M64 44C70 36 78 28 88 22" stroke="#3d6a48" stroke-width="2" fill="none" stroke-linecap="round"/>
 </svg>

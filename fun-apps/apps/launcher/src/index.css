@@ -534,3 +534,7 @@ h1 {
     grid-template-columns: 1fr;
   }
 }
+
+.site-foot { display: flex; justify-content: center; padding: 28px 0 40px; }
+.site-foot a { color: var(--muted); font-size: 13px; text-decoration: none; letter-spacing: 0.04em; opacity: 0.7; }
+.site-foot a:hover { color: var(--text); opacity: 1; }

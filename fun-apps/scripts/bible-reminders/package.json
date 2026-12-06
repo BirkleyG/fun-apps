@@ -1,0 +1,11 @@
+{
+  "name": "bible-reminders",
+  "private": true,
+  "type": "module",
+  "description": "Sends Bible Tracker reading reminders (run by .github/workflows/bible-reminders.yml).",
+  "scripts": { "send": "node send.mjs", "dry-run": "node send.mjs --dry-run" },
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "web-push": "^3.6.7"
+  }
+}
