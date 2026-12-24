@@ -212,6 +212,7 @@ function Atlas({ store, checking, onSample, onLeave }) {
         } else {
           const photos = (await Promise.all([save(p.entryId, shots[0].front, "front"), save(p.entryId, shots[0].back, "back")])).filter(Boolean);
           await store.put({ ...p.entry, guess: null, agent: prefs.agent === "inbox" ? { status: "waiting" } : null, items: [{ ...it, type: kindOf(shots[0]), photos }] });
+          store.forget(it.photos || []).catch(() => undefined);
         }
       } catch { say("The photo was not saved. Check the connection and try again."); }
       return;
@@ -251,7 +252,7 @@ function Atlas({ store, checking, onSample, onLeave }) {
     const { status, guess, agent: _a, sampleIndex, ...entry } = p.entry;
     const next = {
       ...entry, ...issuerFields(issuer), ...(who ? { contributorId: who.id, contributorName: who.name, contributor: who.name } : {}),
-      items: entry.items.map((i) => (i.id === p.itemId ? formToItem(form, i) : i)),
+      items: entry.items.map((i) => (i.id === p.itemId ? { ...formToItem(form, i), ...(store.sample ? {} : { photos: [] }) } : i)),
     };
     const before = now.current.sum;
     const after = summary([...now.current.pieces, { issuer, value: null }]);
@@ -262,7 +263,9 @@ function Atlas({ store, checking, onSample, onLeave }) {
     setFiled((n) => n + 1);
     const won = milestone(before, after, issuer);
     if (won) landed?.then(() => setTimeout(() => setHonour({ ...won, id: uid() }), 500));
-    try { await store.put(next); } catch { setFiled((n) => n - 1); say(`${form.name} was not saved. It is still in the queue.`); }
+    try { await store.put(next); } catch { setFiled((n) => n - 1); say(`${form.name} was not saved. It is still in the queue.`); return; }
+    // The photos were only for identifying and checking it. They go once the record is safely saved.
+    store.forget(p.entry.items.find((i) => i.id === p.itemId)?.photos || []).catch(() => say(`${form.name} is saved, but its photos could not be deleted.`));
   }, [data.people, store, say]);
 
   const fileAll = async (list) => {
@@ -310,7 +313,7 @@ function Atlas({ store, checking, onSample, onLeave }) {
         {store && seen.current.has("stats") && <Stats away={under !== "stats"} pieces={pieces} showValue={prefs.showValue} onOpen={(p) => setOpen(p.key)} onCountry={toCountry} />}
         {under === "review" && <Review queue={queue} incoming={incoming} filed={filed} people={data.people} showValue={prefs.showValue} isWaiting={isWaiting} canAsk={able}
           onAsk={askFor} onFile={file} onFileAll={fileAll} onClose={goHome} onScan={() => scan()}
-          onDiscard={(p) => store.remove(p.entryId).catch(() => say("Not removed. Check the connection."))}
+          onDiscard={(p) => store.remove(p.entryId).then(() => { store.forget(p.entry.items.flatMap((i) => i.photos || [])).catch(() => undefined); }).catch(() => say("Not removed. Check the connection."))}
           onRetake={(p) => scan({ purpose: "retake", piece: p, back: "review" })} />}
         {tabs && (
           <nav className="tabs">

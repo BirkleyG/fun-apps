@@ -114,16 +114,21 @@ Do not change `status`, `items` or the country fields. The app sets those when a
 
 The agent needs write access to Firestore: a service account (keep it on the agent's machine, never in this repository) or a signed-in user.
 
-### Running the watcher
+## Devon
 
-`agent/watcher.py` is a ready-made queue agent. It checks for waiting scans every 8 seconds, identifies each with the same instructions the app uses, and writes back only `guess` and `agent`. If you retake or confirm a piece while it is working, its answer is dropped.
+The app sends the scan to `agent/relay.mjs`, a small public doorway, which passes it to `agent/server.py` on Devon's private machine. The answer goes back to the phone, and the phone saves it for review.
 
-It needs Python 3 with `requests`, `Pillow` and `google-auth`, the `hermes` command for the model, and a service account key with the **Cloud Datastore User** role at `/opt/data/secrets/coin-atlas-sa.json` (or `COIN_ATLAS_KEY`). Without the key it exits quietly; deleting the key stops it.
+- There is no key to set up, and Devon has no access to the database.
+- The app attaches your Google sign-in. `server.py` checks Google's signature, the project, the expiry, and that the email is on a list kept on that machine (`COIN_ATLAS_ALLOW`, one per line).
+- `DEVON_URL` in `src/lib/identify.js` is the doorway's address. While it is empty the choice is hidden.
 
 ```
-python3 agent/watcher.py
 python3 -m unittest discover -s agent
 ```
+
+## Photos
+
+Photos are deleted from Storage when a piece is approved, discarded or retaken. The approved record is kept without them. Pieces approved before this change keep theirs, and so does a photo you add to an approved piece later.
 
 ## Trying it
 

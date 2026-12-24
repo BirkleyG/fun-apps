@@ -1,5 +1,9 @@
 import { HISTORICAL } from "../data/historical";
+import { auth } from "../firebase";
 import { num } from "./pieces";
+
+// Devon's doorway (agent/relay.mjs). Empty until it is running, which hides the choice in Settings.
+export const DEVON_URL = "";
 
 /*
   One contract, three ways to fill it: Claude directly, your own agent over HTTP, or an agent that
@@ -105,6 +109,11 @@ async function askClaude(prefs, { system, content, schema, effort }) {
 }
 
 async function askEndpoint(prefs, body) {
+  if (prefs.agent === "devon") {
+    // The Google sign-in is the only credential, and it goes to this one address.
+    if (!auth?.currentUser) throw new Error("Sign in to have Devon identify this.");
+    prefs = { agentUrl: DEVON_URL, agentToken: await auth.currentUser.getIdToken() };
+  }
   if (!prefs.agentUrl) throw new Error("Add your agent's address in Settings.");
   let res;
   try {
@@ -117,7 +126,7 @@ async function askEndpoint(prefs, body) {
   } catch (e) {
     throw new Error(e.name === "TimeoutError" ? "Your agent took too long to answer." : "Could not reach your agent. It must be HTTPS and allow this site (CORS).");
   }
-  if (!res.ok) throw new Error(`Your agent returned an error (${res.status}).`);
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error?.slice?.(0, 160) || `Your agent returned an error (${res.status}).`);
   try {
     return await res.json();
   } catch {
@@ -125,12 +134,12 @@ async function askEndpoint(prefs, body) {
   }
 }
 
-export const canAsk = (prefs) => (prefs.agent === "claude" && !!prefs.claudeKey) || (prefs.agent === "endpoint" && !!prefs.agentUrl);
+export const canAsk = (prefs) => (prefs.agent === "claude" && !!prefs.claudeKey) || (prefs.agent === "endpoint" && !!prefs.agentUrl) || (prefs.agent === "devon" && !!DEVON_URL);
 
 /** photos: { front, back } as URLs or data: URLs. known: what the owner already recorded, if anything. */
 export async function identify(prefs, { front, back }, known = null) {
   const images = [["front", front], ["back", back]].filter(([, u]) => u);
-  if (prefs.agent === "endpoint") {
+  if (prefs.agent === "endpoint" || prefs.agent === "devon") {
     return cleanGuess(await askEndpoint(prefs, {
       task: "identify", images: images.map(([side, u]) => ({ side, ...imageSource(u) })), known, schema: GUESS_SCHEMA,
       historical_issuers: HISTORICAL.map(({ id, name, years }) => ({ id, name, years })),
@@ -152,7 +161,7 @@ export async function identify(prefs, { front, back }, known = null) {
 export async function anotherFact(prefs, piece) {
   const known = describe(piece);
   const told = [piece.blurb, ...piece.facts].filter(Boolean);
-  if (prefs.agent === "endpoint") {
+  if (prefs.agent === "endpoint" || prefs.agent === "devon") {
     const r = await askEndpoint(prefs, { task: "fact", known, already_told: told });
     if (typeof r?.fact !== "string" || !r.fact.trim()) throw new Error("Your agent had nothing to add.");
     return r.fact.trim().slice(0, 800);

@@ -1,5 +1,5 @@
 import { collection, deleteDoc, doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
-import { getDownloadURL, ref, uploadString } from "firebase/storage";
+import { deleteObject, getDownloadURL, ref, uploadString } from "firebase/storage";
 import { db, storage } from "../firebase";
 import { uid } from "./pieces";
 import { sampleEntries } from "../data/sample";
@@ -42,6 +42,9 @@ export function cloudStore(user) {
       await uploadString(r, dataUrl, "data_url");
       return { url: await getDownloadURL(r), side };
     },
+    /** Delete photo files for good. One that is already gone counts as deleted. */
+    forget: (photos) => Promise.all(photos.filter((p) => p?.url?.startsWith("https:")).map((p) =>
+      deleteObject(ref(storage, p.url)).catch((e) => { if (e.code !== "storage/object-not-found") throw e; }))),
   };
 }
 
@@ -64,5 +67,6 @@ export function sampleStore({ empty = false } = {}) {
     patch: async (id, f) => set(entries.map((x) => (x.id === id ? { ...x, ...clean(f) } : x))),
     remove: async (id) => set(entries.filter((x) => x.id !== id)),
     photo: async (_, url, side) => ({ url, side }),
+    forget: async () => undefined,
   };
 }

@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Icon, Seg } from "../components/ui";
+import { DEVON_URL } from "../lib/identify";
 import { setPrefs, usePrefs } from "../lib/prefs";
 
 const MODELS = [["claude-opus-5-6", "Opus 5.6, most careful"], ["claude-sonnet-5-6", "Sonnet 5.6, half the price"], ["claude-haiku-5-5", "Haiku 5.5, cheapest"]];
 const EXPLAIN = {
+  devon: "Each scan goes straight to Devon, who names the piece, writes its history and estimates a range. Your Google sign-in is the only key.",
   off: "You type in what each piece is. Everything else works the same.",
   claude: "Your photos go straight from this phone to Claude, which names the piece, writes its history and estimates a range. You pay Anthropic per scan.",
   endpoint: "The app sends each piece to your agent’s web address and expects a record back. The format is in AGENT.md.",
@@ -25,7 +27,7 @@ export default function Settings({ sample, me, onClose, onSignOut, pieces }) {
       <header className="bar"><button className="icon" onClick={onClose} aria-label="Back"><Icon name="back" /></button></header>
       <h1>Settings</h1>
       <h2>Who identifies the pieces</h2>
-      <Seg label="Agent" value={prefs.agent} onChange={(agent) => setPrefs({ agent })} options={[["off", "Me"], ["claude", "Claude"], ["endpoint", "My agent"], ["inbox", "Queue"]]} />
+      <Seg label="Agent" value={prefs.agent} onChange={(agent) => setPrefs({ agent })} options={[["off", "Me"], ...(DEVON_URL ? [["devon", "Devon"]] : []), ["claude", "Claude"], ["endpoint", "My agent"], ["inbox", "Queue"]]} />
       <p className="hint">{EXPLAIN[prefs.agent]}</p>
       {prefs.agent === "claude" && (
         <div className="form">
@@ -44,6 +46,7 @@ export default function Settings({ sample, me, onClose, onSignOut, pieces }) {
       <Seg label="Show value" value={prefs.showValue ? "on" : "off"} onChange={(v) => setPrefs({ showValue: v === "on" })} options={[["on", "Show"], ["off", "Hide"]]} />
       <p className="hint">Values are ranges from general knowledge, not live prices.</p>
       <h2>The collection</h2>
+      <p className="hint">Photos are kept only until you approve a piece. The record stays.</p>
       <button className="act ghost" onClick={copy} disabled={!pieces.length}>Copy everything as a spreadsheet</button>
       {copied && <p className="hint" role="status">{copied}</p>}
       <p className="hint">{sample ? "Sample cabinet. Nothing you do here is kept." : `Signed in as ${me.name}.`}</p>
