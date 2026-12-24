@@ -8,7 +8,7 @@ const EDGE = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
 /** Turn it in your fingers: drag spins it with weight, letting go settles on a side. */
 function Turntable({ piece, onAdd }) {
   const body = useRef(null);
-  const s = useRef({ a: -200, v: 0, rest: 0, tilt: 0 });
+  const s = useRef({ a: piece.photos.front && piece.photos.back ? -360 : 0, v: 0, rest: 0, tilt: 0 });
   const [side, setSide] = useState("front");
   const single = !(piece.photos.front && piece.photos.back);
   useEffect(() => {
@@ -115,7 +115,7 @@ export default function Item({ piece, people, store, onClose, onCountry, onAddSi
         <button className="icon" onClick={() => setEdit(true)} aria-label="Edit"><Icon name="pen" /></button>
       </header>
       <Turntable piece={piece} onAdd={onAddSide} />
-      <article className="label">
+      <article className="label paper">
         <button className="label-issuer" onClick={() => piece.issuer && onCountry(HIST_BY_ID.has(piece.issuer.id) ? issuerKey(piece.issuer) : piece.issuer.home)}><IssuerName issuer={piece.issuer} years /></button>
         <h2>{piece.name || "Untitled"}</h2>
         <p className="label-year">{showYear(piece)}</p>

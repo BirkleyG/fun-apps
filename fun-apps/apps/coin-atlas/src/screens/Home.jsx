@@ -1,4 +1,5 @@
 import { Icon, Seg } from "../components/ui";
+import { Dial } from "../components/motion";
 import { MOMENTS, statesAt } from "../lib/history";
 import { range } from "../lib/pieces";
 
@@ -26,9 +27,8 @@ export default function Home({ sum, flat, onFlat, past, onPast, moment, onMoment
           : sum.items === 0 && <button className="strip hot" onClick={onScan}>The world is dark. Scan your first piece.<b>Scan</b></button>}
         {past && (
           <div className="moment">
-            <button className="icon" disabled={moment === 0} onClick={() => onMoment(moment - 1)} aria-label="Earlier"><Icon name="back" /></button>
-            <p aria-live="polite"><b>{MOMENTS[moment]}</b><span>{got} of {states.length} {states.length === 1 ? "state" : "states"} collected</span></p>
-            <button className="icon" disabled={moment === MOMENTS.length - 1} onClick={() => onMoment(moment + 1)} aria-label="Later"><Icon name="next" /></button>
+            <Dial years={MOMENTS} value={moment} onChange={onMoment} label="Year on the map" />
+            <p aria-live="polite">{got} of {states.length} {states.length === 1 ? "state" : "states"} collected</p>
           </div>
         )}
         <Seg label="Map" value={past ? "past" : "today"} onChange={(v) => onPast(v === "past")} options={[["today", "By country"], ["past", "Historical"]]} />

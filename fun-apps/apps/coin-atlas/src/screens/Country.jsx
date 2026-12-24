@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSheet } from "../components/motion";
 import { Face, Icon, Seg, Tile } from "../components/ui";
 import { BY_ID, flag } from "../data/countries";
 import { HIST_BY_ID } from "../data/historical";
 import { historyOf } from "../lib/history";
 import { issuerKey, range, showYear, yearNumber } from "../lib/pieces";
+
+const DETENTS = [0.6, 0.93];
+const wide = window.matchMedia("(min-width: 861px)");
 
 /** A country, or a state that is gone. The strip at the top steps through everything the land has been. */
 export default function Country({ place, onPlace, pieces, onClose, onOpen, onScan, showValue }) {
@@ -24,13 +28,22 @@ export default function Country({ place, onPlace, pieces, onClose, onOpen, onSca
   const valued = mine.filter((p) => p.value);
   const older = h ? [] : ages.filter((a) => count(`historical:${a.id}`));
 
+  const [side, setSide] = useState(wide.matches);
+  useEffect(() => { const f = () => setSide(wide.matches); wide.addEventListener("change", f); return () => wide.removeEventListener("change", f); }, []);
+  const { el, body, full, leave, stay, Grip } = useSheet({ detents: DETENTS, onClose, enabled: !side });
+  useEffect(stay, [place]);
+
   const strip = useRef(null);
-  useEffect(() => { strip.current?.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [place]);
+  useEffect(() => { // not scrollIntoView: that would also drag the whole screen along
+    const on = strip.current?.querySelector("[aria-pressed=true], [aria-current]");
+    if (on) strip.current.scrollTo({ left: on.offsetLeft - (strip.current.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });
+  }, [place]);
 
   return (
     <section className="country" aria-label={name}>
-      <button className="icon float" onClick={onClose} aria-label="Back to the map"><Icon name="back" /></button>
-      <div className="country-panel">
+      <button className="icon float" onClick={() => leave()} aria-label="Back to the map"><Icon name="back" /></button>
+      <div className={`country-panel paper ${full || side ? "full" : ""}`} ref={el}>
+        {!side && Grip}
         {ages.length > 0 && now && (
           <div className="ages" ref={strip} role="group" aria-label={`History of ${now.name}`}>
             {[{ key: `country:${now.id}`, name: now.name, years: "Today" }, ...ages.map((a) => ({ key: `historical:${a.id}`, name: a.name, years: a.years }))].map((a) => (
@@ -38,6 +51,7 @@ export default function Country({ place, onPlace, pieces, onClose, onOpen, onSca
             ))}
           </div>
         )}
+        <div className="country-body" ref={body}>
         <header>
           <h2>{c && <span className="flag">{flag(c)}</span>}{name}</h2>
           <p>
@@ -67,6 +81,7 @@ export default function Country({ place, onPlace, pieces, onClose, onOpen, onSca
           </div>
         )}
         <button className="act ghost" onClick={onScan}><Icon name="scan" />Scan something from {name}</button>
+        </div>
       </div>
     </section>
   );

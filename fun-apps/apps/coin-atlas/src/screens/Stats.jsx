@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { Page } from "../components/motion";
 import { Face, IssuerName } from "../components/ui";
 import { BY_ID, CONTINENTS, COUNTRIES } from "../data/countries";
 import { countryIssuer, isStandout, range, showYear, summary, yearNumber } from "../lib/pieces";
@@ -32,7 +33,7 @@ const Bars = ({ rows, max = Math.max(...rows.map((r) => r[1])), of, onRow }) => 
   </ul>
 );
 
-export default function Stats({ pieces, showValue, onOpen, onCountry }) {
+export default function Stats({ pieces, showValue, onOpen, onCountry, away }) {
   const s = useMemo(() => {
     const sum = summary(pieces);
     const dated = pieces.filter((p) => yearNumber(p.year) !== null).sort((a, b) => yearNumber(a.year) - yearNumber(b.year));
@@ -55,14 +56,13 @@ export default function Stats({ pieces, showValue, onOpen, onCountry }) {
     return { sum, dated, valued, issuers: [...byIssuer.values()].sort((a, b) => b[1] - a[1]), lit, cover, eras, metals: tally(pieces, family), people: tally(pieces, (p) => p.by), notes: pieces.filter((p) => p.kind === "bill").length };
   }, [pieces]);
 
-  if (!pieces.length) return <section className="page stats"><header className="title"><h1>Stats</h1></header><p className="nothing">There will be something to count after the first scan.</p></section>;
+  if (!pieces.length) return <Page className="stats" title="Stats" away={away}><p className="nothing">There will be something to count after the first scan.</p></Page>;
   const top = Math.max(...s.eras.map((e) => e[1]), 1);
   const One = ({ label, p, extra }) => (
     <button className="one" onClick={() => onOpen(p)}><Face piece={p} /><span><small>{label}</small><b>{p.name}</b><IssuerName issuer={p.issuer} /><em>{extra}</em></span></button>
   );
   return (
-    <section className="page stats">
-      <header className="title"><h1>Stats</h1></header>
+    <Page className="stats" title="Stats" away={away}>
       <div className="hero">
         <b>{s.sum.items}</b><span>{s.sum.items - s.notes} coins and {s.notes} {s.notes === 1 ? "banknote" : "banknotes"} from {s.sum.countries} {s.sum.countries === 1 ? "issuer" : "issuers"}</span>
       </div>
@@ -85,6 +85,6 @@ export default function Stats({ pieces, showValue, onOpen, onCountry }) {
       {s.metals.length > 0 && <><h2>By metal</h2><Bars rows={s.metals} /></>}
       {s.people.length > 1 && <><h2>Who added them</h2><Bars rows={s.people} /></>}
       {showValue && s.sum.valued > 0 && <><h2>Estimated value</h2><p className="total">{range(s.sum.low, s.sum.high)}</p><p className="hint">Added up from {s.sum.valued} estimated ranges. Condition cannot be judged from a photo, so treat this as a rough guide.</p></>}
-    </section>
+    </Page>
   );
 }

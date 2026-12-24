@@ -9,15 +9,20 @@ export const TEX_H = 2048;
 const RAD = Math.PI / 180;
 
 // Period pigments. Neighbours never share one, like a hand-coloured political map.
+/*
+  What laboratories have found on hand-coloured maps of the 1600s: vermilion, azurite, copper green, organic yellow,
+  verditer, insect-dye pink, and violet mixed from azurite and that pink (Hofmann 2026 on Vienna atlases; Lange and
+  van der Linde 2023; Harry Ransom Center on Blaeu's world map).
+*/
 export const PIGMENTS = [
-  { name: "Cinnabar", hex: "#cf4527" },
-  { name: "Lapis", hex: "#2f62bd" },
-  { name: "Malachite", hex: "#2a9466" },
-  { name: "Orpiment", hex: "#d99a2b" },
-  { name: "Tyrian", hex: "#8e3d80" },
-  { name: "Verdigris", hex: "#45aca0" },
-  { name: "Madder", hex: "#bd4a68" },
-  { name: "Sienna", hex: "#b3622f" },
+  { name: "Vermilion", hex: "#c5482c" },
+  { name: "Azurite", hex: "#41699b" },
+  { name: "Copper green", hex: "#4b8a60" },
+  { name: "Gamboge", hex: "#d8a53c" },
+  { name: "Azurite over carmine", hex: "#7d5488" },
+  { name: "Verditer", hex: "#62a096" },
+  { name: "Carmine", hex: "#bb5168" },
+  { name: "Red ochre", hex: "#ab653a" },
 ];
 
 // Map shapes with no ISO id of their own, folded into the issuer collectors file them under.

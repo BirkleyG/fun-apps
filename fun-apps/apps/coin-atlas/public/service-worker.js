@@ -1,5 +1,5 @@
-const CACHE_NAME = "coin-atlas-shell-v2";
-const RUNTIME_CACHE = "coin-atlas-runtime-v2";
+const CACHE_NAME = "coin-atlas-shell-v3";
+const RUNTIME_CACHE = "coin-atlas-runtime-v3";
 const APP_SHELL = ["./", "./index.html", "./manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {

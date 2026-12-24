@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { project, tracker } from "../lib/motion";
 import { Face, Icon, IssuerName, PieceForm } from "../components/ui";
 import { findIssuer, guessToForm, issuerFromKey, range, showYear, toForm } from "../lib/pieces";
 
@@ -23,7 +24,7 @@ function Card({ p, form, onPick, showValue, waiting, onAsk, canAsk }) {
         <Face piece={{ ...p, kind: form.kind }} side="front" /><Face piece={{ ...p, kind: form.kind }} side="back" />
         {waiting && <i className="sweep" />}
       </div>
-      <div className="slip">
+      <div className="slip paper">
         {g ? (
           <>
             <Match guess={g} />
@@ -97,7 +98,7 @@ export default function Review({ queue, incoming, people, showValue, isWaiting, 
   const skip = () => (list.length > 1 ? go("skip", () => setOrder([...order.filter((k) => k !== p.key), p.key])) : top.current && (top.current.style.transform = ""));
 
   const swipe = {
-    onPointerDown: (e) => { if (!e.target.closest("button")) drag.current = { x: e.clientX, y: e.clientY, on: false, id: e.pointerId }; },
+    onPointerDown: (e) => { if (!e.target.closest("button")) drag.current = { x: e.clientX, y: e.clientY, on: false, id: e.pointerId, track: tracker() }; },
     onPointerMove: (e) => {
       const d = drag.current;
       if (!d || leave) return;
@@ -105,20 +106,23 @@ export default function Review({ queue, incoming, people, showValue, isWaiting, 
       if (!d.on && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - d.y)) { d.on = true; e.currentTarget.setPointerCapture(d.id); }
       if (!d.on) return;
       d.dx = dx;
+      d.track.add(e.clientX, e.clientY, e.timeStamp);
       top.current.style.transition = "none";
       top.current.style.transform = `translateX(${dx}px) rotate(${dx / 28}deg)`;
-      top.current.dataset.lean = dx > 70 ? "file" : dx < -70 ? "skip" : "";
+      top.current.dataset.lean = dx > 60 ? "file" : dx < -60 ? "skip" : "";
     },
-    onPointerUp: () => {
+    onPointerUp: (e) => {
       const d = drag.current;
       drag.current = null;
       if (!d?.on) return;
       top.current.dataset.lean = "";
-      if (d.dx > 90 && ready) return confirm();
-      if (d.dx < -90) return skip();
-      top.current.style.transition = "transform .25s";
+      // Judge the swipe by where it was heading, so a quick flick is enough.
+      const aim = e.type === "pointercancel" ? 0 : d.dx + project(d.track.speed(e.timeStamp)[0]) * 0.5;
+      if (aim > 110 && d.dx > 16 && ready) return confirm();
+      if (aim < -110 && d.dx < -16 && list.length > 1) return skip();
+      top.current.style.transition = "transform .5s var(--spring)";
       top.current.style.transform = "";
-      if (d.dx > 90) setEdit(true);
+      if (aim > 110) setEdit(true);
       return undefined;
     },
   };

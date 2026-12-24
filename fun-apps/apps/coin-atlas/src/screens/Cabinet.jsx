@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Page } from "../components/motion";
 import { Icon, Tile } from "../components/ui";
 import { yearNumber } from "../lib/pieces";
 
@@ -10,7 +11,7 @@ const SORTS = {
   value: ["Value", (a, b) => (b.value?.high ?? -1) - (a.value?.high ?? -1)],
 };
 
-export default function Cabinet({ pieces, people, onOpen, onScan }) {
+export default function Cabinet({ pieces, people, onOpen, onScan, away }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("new");
   const [kind, setKind] = useState("all");
@@ -25,8 +26,7 @@ export default function Cabinet({ pieces, people, onOpen, onScan }) {
       .sort(SORTS[sort][1]);
   }, [pieces, q, sort, kind, by]);
   return (
-    <section className="page cabinet">
-      <header className="title"><h1>Cabinet</h1><p>{list.length === pieces.length ? pieces.length : `${list.length} of ${pieces.length}`}</p></header>
+    <Page className="cabinet" title="Cabinet" away={away} count={list.length === pieces.length ? pieces.length : `${list.length} of ${pieces.length}`}>
       {pieces.length > 0 && (
         <div className="filters">
           <label className="search"><Icon name="search" size={18} /><input type="search" value={q} onChange={(e) => { setQ(e.target.value); setShown(90); }} placeholder="Country, year, metal, note" aria-label="Search the collection" /></label>
@@ -39,12 +39,12 @@ export default function Cabinet({ pieces, people, onOpen, onScan }) {
       )}
       {list.length > 0 ? (
         <>
-          <div className="grid">{list.slice(0, shown).map((p) => <Tile key={p.key} piece={p} onOpen={onOpen} />)}</div>
+          <div className="grid tray">{list.slice(0, shown).map((p) => <Tile key={p.key} piece={p} onOpen={onOpen} />)}</div>
           {list.length > shown && <button className="act ghost" onClick={() => setShown(shown + 90)}>Show more</button>}
         </>
       ) : pieces.length ? <p className="nothing">Nothing matches “{q}”.</p> : (
         <div className="nothing"><p>The drawers are empty.</p><button className="act" onClick={onScan}><Icon name="scan" />Scan the first piece</button></div>
       )}
-    </section>
+    </Page>
   );
 }

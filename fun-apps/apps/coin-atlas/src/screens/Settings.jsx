@@ -21,7 +21,7 @@ export default function Settings({ sample, me, onClose, onSignOut, pieces }) {
     try { await navigator.clipboard.writeText(rows.map((r) => r.map(q).join(",")).join("\n")); setCopied("Copied. Paste it into a spreadsheet."); } catch { setCopied("This browser would not allow copying."); }
   };
   return (
-    <section className="page settings">
+    <section className="page settings paper">
       <header className="bar"><button className="icon" onClick={onClose} aria-label="Back"><Icon name="back" /></button></header>
       <h1>Settings</h1>
       <h2>Who identifies the pieces</h2>

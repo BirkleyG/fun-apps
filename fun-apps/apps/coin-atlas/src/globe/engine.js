@@ -1,5 +1,7 @@
 import { geoContains, geoEquirectangular, geoOrthographic, geoPath } from "d3-geo";
 import { FRAG, HALO_FRAG, HALO_VERT, MAX_IMPACTS, VERT } from "./shaders";
+import { BY_ID } from "../data/countries";
+import { HIST_BY_ID } from "../data/historical";
 import { TEX_H, TEX_W, chord, getWorld, unit } from "./world";
 
 const RAD = Math.PI / 180;
@@ -8,12 +10,18 @@ const FIELD_H = 512;
 const GLOW_W = 512;
 const GLOW_H = 256;
 const MAX_ZOOM = 9;
-const ACCENT = "#ffb52e";
-const BONE = "237,230,211";
+const ACCENT = "#e6bd70";
+const BONE = "239,226,198";
+const GILT = "214,176,106";
+const FACE = "'Baskervville Variable', 'Iowan Old Style', serif";
+// Map lettering as engravers did it: spaced capitals for land, italics for water.
+const SEAS = [["North Atlantic", -41, 34], ["South Atlantic", -15, -27], ["Indian Ocean", 79, -22], ["North Pacific", -152, 30], ["South Pacific", -126, -29], ["Philippine Sea", 134, 19], ["Arabian Sea", 64, 14], ["Tasman Sea", 161, -39]];
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const wrapDeg = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+// A spring with no overshoot, squeezed into 0..1: moves at once, arrives softly.
+const settle = (t) => (1 - (1 + 8.4 * t) * Math.exp(-8.4 * t)) / 0.99788;
 const easeOut = (t) => 1 - (1 - t) ** 3;
 const canvas = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h });
 
@@ -81,6 +89,7 @@ export class GlobeEngine {
     glCanvas.addEventListener("webglcontextrestored", this.onRestored);
     this.frame = this.frame.bind(this);
     this.raf = requestAnimationFrame(this.frame);
+    Promise.all([`500 14px ${FACE}`, `italic 500 14px ${FACE}`].map((f) => document.fonts?.load(f))).then(() => { this.dirty = true; }).catch(() => undefined);
     onReady?.(this);
   }
 
@@ -568,6 +577,7 @@ export class GlobeEngine {
       const now = performance.now();
       if (now - last > 90) this.vel.x = this.vel.y = 0;
       this.lastTouch = now;
+      if (!pts.size && this.view.zoom < 0.98) this.flyTo(this.view.lon, this.view.lat, 1, 520); // pinched too far: ease back
       if (moved > 7 || e.type === "pointercancel") return;
       this.vel.x = this.vel.y = 0;
       if (now - tapAt < 280) {
@@ -618,8 +628,8 @@ export class GlobeEngine {
 
     if (this.layoutTween) {
       const { from, to, t0 } = this.layoutTween;
-      const t = clamp((now - t0) / (this.calm ? 1 : 620), 0, 1);
-      const k = ease(t);
+      const t = clamp((now - t0) / (this.calm ? 1 : 760), 0, 1);
+      const k = settle(t);
       ["cx", "cy", "r"].forEach((q) => { this.layout[q] = from[q] + (to[q] - from[q]) * k; });
       if (t === 1) this.layoutTween = null;
       busy = true;
@@ -634,7 +644,7 @@ export class GlobeEngine {
     if (this.viewTween) {
       const { from, to, t0, ms } = this.viewTween;
       const t = clamp((now - t0) / ms, 0, 1);
-      const k = ease(t);
+      const k = settle(t);
       this.view.lon = from.lon + (to.lon - from.lon) * k;
       this.view.lat = from.lat + (to.lat - from.lat) * k;
       this.view.zoom = from.zoom * (to.zoom / from.zoom) ** k;
@@ -702,7 +712,7 @@ export class GlobeEngine {
     if (!gl) return;
     const { w, h } = this;
     gl.viewport(0, 0, this.glc.width, this.glc.height);
-    gl.clearColor(0.027, 0.043, 0.047, 1);
+    gl.clearColor(0.0784, 0.0627, 0.0471, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const off = [(this.layout.cx / w) * 2 - 1, 1 - (this.layout.cy / h) * 2];
     const sc = [(this.R / w) * 2, (this.R / h) * 2];
@@ -761,27 +771,44 @@ export class GlobeEngine {
     // Graduated meridian ring: turns with the globe.
     const ring = (1 - this.morph) * clamp(1.6 - this.view.zoom, 0, 0.6) * 1.67;
     if (ring > 0.01) {
-      const r0 = R + 9;
-      x.lineWidth = 1;
-      x.strokeStyle = `rgba(${BONE},${0.3 * ring})`;
-      x.beginPath();
-      x.arc(cx, cy, r0, 0, 7);
-      x.moveTo(cx + r0 + 13, cy);
-      x.arc(cx, cy, r0 + 13, 0, 7);
-      x.stroke();
-      x.font = "500 8px 'Archivo Variable', sans-serif";
-      x.textAlign = "center";
-      x.textBaseline = "middle";
-      for (let d = 0; d < 360; d += 3) {
-        const a = (d - this.view.lon - 90) * RAD;
-        const big = d % 30 === 0;
-        const l = big ? 13 : d % 15 === 0 ? 8 : 4;
-        x.strokeStyle = `rgba(${BONE},${(big ? 0.55 : 0.26) * ring})`;
+      // The chequered margin of an engraved map, bent into a brass ring. Dark and light change every five degrees.
+      const r0 = R + 8;
+      const arc = (r, width, alpha, from = 0, to = 7) => {
         x.beginPath();
-        x.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-        x.lineTo(cx + Math.cos(a) * (r0 + l), cy + Math.sin(a) * (r0 + l));
+        x.arc(cx, cy, r, from, to);
+        x.lineWidth = width;
+        x.strokeStyle = `rgba(${GILT},${alpha * ring})`;
+        x.stroke();
+      };
+      arc(r0, 0.8, 0.6);
+      arc(r0 + 5, 0.8, 0.6);
+      arc(r0 + 15, 1.6, 0.42);
+      for (let d = 0; d < 360; d += 5) {
+        const at = (d - this.view.lon - 90) * RAD;
+        if (d % 10 === 0) arc(r0 + 2.5, 3.2, 0.72, at, at + 5 * RAD);
+        const l = d % 30 === 0 ? 10 : d % 15 === 0 ? 6 : 3;
+        x.beginPath();
+        x.moveTo(cx + Math.cos(at) * (r0 + 5), cy + Math.sin(at) * (r0 + 5));
+        x.lineTo(cx + Math.cos(at) * (r0 + 5 + l), cy + Math.sin(at) * (r0 + 5 + l));
+        x.lineWidth = 0.9;
+        x.strokeStyle = `rgba(${GILT},${(d % 30 === 0 ? 0.8 : 0.42) * ring})`;
         x.stroke();
       }
+    }
+    if (this.morph > 0.6) {
+      // Unrolled, the same margin runs along the top and foot of the sheet.
+      const show = (this.morph - 0.6) * 2.5;
+      [90, -90].forEach((lat) => {
+        const y = this.project(this.view.lon, lat).y - (lat > 0 ? 8 : 0);
+        if (y < -10 || y > this.h + 10) return;
+        x.strokeStyle = `rgba(${GILT},${0.6 * show})`;
+        x.lineWidth = 0.8;
+        x.strokeRect(-2, y, this.w + 4, 8);
+        x.fillStyle = `rgba(${GILT},${0.7 * show})`;
+        const step = 10 * RAD * R;
+        const first = ((((cx - this.view.lon * RAD * R) % (step * 2)) + step * 2) % (step * 2)) - step * 2;
+        for (let q = first; q < this.w; q += step * 2) x.fillRect(q, y + 2.2, step, 3.6);
+      });
     }
 
     const proj = this.morph < 0.01
@@ -796,7 +823,7 @@ export class GlobeEngine {
       if (this.sharp > 0) {
         x.beginPath();
         path(this.world.borders);
-        x.strokeStyle = `rgba(6,12,12,${0.75 * this.sharp * (1 - this.past * 0.65)})`;
+        x.strokeStyle = `rgba(44,24,12,${0.8 * this.sharp * (1 - this.past * 0.65)})`;
         x.lineWidth = 1.1;
         x.stroke();
       }
@@ -808,7 +835,7 @@ export class GlobeEngine {
         x.beginPath();
         path(exact ? r.outline : r.coarse);
         if (q.held) { x.strokeStyle = "rgba(20,13,5,.8)"; x.lineWidth = this.wasPast ? 5.4 : 4; x.stroke(); }
-        x.strokeStyle = q.held ? "#f6e3b4" : "rgba(196,190,168,.62)";
+        x.strokeStyle = q.held ? "#f0d79b" : "rgba(200,178,136,.6)";
         x.lineWidth = q.held ? (this.wasPast ? 2.8 : 1.9) : 1.3;
         x.stroke();
       });
@@ -818,7 +845,7 @@ export class GlobeEngine {
         if (this.region) path(exact ? this.region.outline : this.region.coarse);
         p?.features.forEach((f) => path(f));
         x.lineJoin = "round";
-        x.strokeStyle = "rgba(255,181,46,.28)";
+        x.strokeStyle = "rgba(230,189,112,.26)";
         x.lineWidth = this.region ? 9 : 6;
         x.stroke();
         x.strokeStyle = ACCENT;
@@ -826,6 +853,8 @@ export class GlobeEngine {
         x.stroke();
       }
     }
+
+    this.drawNames(x);
 
     // Small countries: a lozenge that stays the same size at any scale.
     this.world.places.forEach((p) => {
@@ -851,7 +880,7 @@ export class GlobeEngine {
         x.fillRect(s.x - q * 4, s.y - q * 4, q * 8, q * 8);
       }
       box(q);
-      x.fillStyle = on ? hex : "rgba(12,20,20,.8)";
+      x.fillStyle = on ? hex : "rgba(28,21,14,.85)";
       x.fill();
       x.strokeStyle = on ? "rgba(255,236,196,.95)" : `rgba(${BONE},.4)`;
       x.lineWidth = 1;
@@ -867,7 +896,7 @@ export class GlobeEngine {
       if (s.z < 0) return;
       x.beginPath();
       x.arc(s.x, s.y, 4 + r.size * easeOut(t), 0, 7);
-      x.strokeStyle = `rgba(255,196,92,${(1 - t) * (r.p ? 0.85 : 0.5)})`;
+      x.strokeStyle = `rgba(240,205,136,${(1 - t) * (r.p ? 0.85 : 0.5)})`;
       x.lineWidth = (r.p ? 3 : 1.5) * (1 - t) + 0.4;
       x.stroke();
     });
@@ -917,16 +946,74 @@ export class GlobeEngine {
     });
   }
 
+  /** Lettering that lies on the surface: every letter is set along its parallel and leans with the globe. */
+  drawNames(x) {
+    if (this.morph > 0.01 && this.morph < 0.99) return;
+    const { R } = this;
+    const flat = this.morph > 0.5;
+    const write = (text, lon, lat, size, gap, colour, italic, alpha = 1) => {
+      const c = Math.max(0.2, Math.cos(lat * RAD));
+      const mid = this.project(lon, lat);
+      if (mid.z < 0.2 || mid.x < -160 || mid.x > this.w + 160 || mid.y < -40 || mid.y > this.h + 40) return;
+      x.font = `${italic ? "italic " : ""}500 ${size}px ${FACE}`;
+      const wide = [...text].map((q) => x.measureText(q).width + gap);
+      const perPx = 1 / (R * RAD * c);
+      let at = lon - ((wide.reduce((a, b) => a + b, 0) - gap) / 2) * perPx;
+      x.fillStyle = colour;
+      [...text].forEach((q, i) => {
+        const l = at + (wide[i] - gap) * 0.5 * perPx;
+        at += wide[i] * perPx;
+        const p = this.project(l, lat);
+        if (p.z < 0.16) return;
+        const e = this.project(l + 0.5, lat);
+        const n = this.project(l, lat + 0.5);
+        const k = 1 / (0.5 * RAD * R);
+        x.save();
+        x.transform(((e.x - p.x) * k) / c, ((e.y - p.y) * k) / c, (p.x - n.x) * k, (p.y - n.y) * k, p.x, p.y);
+        x.globalAlpha = alpha * (flat ? 1 : clamp((p.z - 0.16) * 3, 0, 1));
+        x.fillText(q, 0, 0);
+        x.restore();
+      });
+    };
+    x.save();
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    const sea = clamp(R * 0.072, 9, 21);
+    if (R > 120) SEAS.forEach(([name, lon, lat], i) => { if (i < 5 || R > 330) write(name, lon, lat, i < 5 ? sea : sea * 0.7, sea * 0.24, `rgb(${GILT})`, true, 0.66); });
+    const inkOn = (hex) => { // dark ink on pale washes, vellum on deep ones
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      return r * 0.3 + g * 0.59 + b * 0.11 < 112 ? "#f8ecd0" : "#24120a";
+    };
+    const land = (name, p, hex) => {
+      const room = Math.min(p.mainR * R * 1.35, 230);
+      const size = Math.min(17, room / (name.length * 0.98));
+      if (size >= 8.5) write(name.toUpperCase(), p.lon, p.lat, size, size * 0.2, hex ? inkOn(hex) : `rgb(${BONE})`, false, hex ? 0.9 : 0.42);
+    };
+    if (this.wasPast) {
+      this.regions.forEach((q) => {
+        const r = this.world.regions.get(q.id);
+        const h = HIST_BY_ID.get(q.id);
+        land(h.name, { lon: r.lon, lat: r.lat, mainR: r.shape ? r.R : this.world.places.get(h.home).mainR }, q.held && r.hex);
+      });
+    } else {
+      this.world.places.forEach((p) => {
+        const on = this.lit.get(p.id);
+        if (p.id > 0 && BY_ID.has(p.id) && p.mainR * R > 34 && (on || this.view.zoom > 1.6)) land(BY_ID.get(p.id).name, p, on && (on.hex || p.pigment.hex));
+      });
+    }
+    x.restore();
+  }
+
   // Very old browsers only: plain coloured map, everything else still works.
   drawWithoutGL(x, path) {
-    x.fillStyle = "#0a2428";
+    x.fillStyle = "#0f1a24";
     x.beginPath();
     path({ type: "Sphere" });
     x.fill();
     this.world.places.forEach((p) => {
       x.beginPath();
       p.features.forEach((f) => path(f));
-      x.fillStyle = this.lit.has(p.id) ? this.lit.get(p.id).hex || p.pigment.hex : "#1c201e";
+      x.fillStyle = this.lit.has(p.id) ? this.lit.get(p.id).hex || p.pigment.hex : "#262018";
       x.fill();
     });
   }

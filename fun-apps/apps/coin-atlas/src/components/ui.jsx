@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { COUNTRIES, CONTINENTS, flag } from "../data/countries";
 import { HISTORICAL } from "../data/historical";
+import { useSheet } from "./motion";
 import { sampleFace } from "../lib/art";
 import { issuerFromKey, isStandout, range, showYear } from "../lib/pieces";
 
@@ -80,28 +81,30 @@ export const Value = ({ piece, value = piece.value }) =>
   ) : null;
 
 export const Seg = ({ options, value, onChange, label }) => (
-  <div className="seg" role="group" aria-label={label}>
+  <div className="seg" role="group" aria-label={label} style={{ "--n": options.length, "--i": options.findIndex(([v]) => v === value) }}>
     {options.map(([v, l]) => (
       <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)}>{l}</button>
     ))}
   </div>
 );
 
-/** Slides over everything. Escape and the backdrop both close it. */
+const TALL = [0.94];
+/** A sheet of paper over everything. Pull it down, tap outside or press Escape to put it away. */
 export function Sheet({ title, onClose, children, foot }) {
-  const ref = useRef(null);
+  const { el: ref, body, leave, Grip } = useSheet({ detents: TALL, onClose });
   useEffect(() => {
     const before = document.activeElement;
-    ref.current?.focus();
-    const key = (e) => e.key === "Escape" && onClose();
+    ref.current?.focus({ preventScroll: true });
+    const key = (e) => e.key === "Escape" && leave();
     window.addEventListener("keydown", key);
     return () => { window.removeEventListener("keydown", key); before?.focus?.(); };
   }, []);
   return (
-    <div className="scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="sheet" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
-        <header><h2>{title}</h2><button className="icon" onClick={onClose} aria-label="Close"><Icon name="close" /></button></header>
-        <div className="sheet-body">{children}</div>
+    <div className="scrim" onClick={(e) => e.target === e.currentTarget && leave()}>
+      <section className="sheet paper" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
+        {Grip}
+        <header><h2>{title}</h2><button className="icon" onClick={() => leave()} aria-label="Close"><Icon name="close" /></button></header>
+        <div className="sheet-body" ref={body}>{children}</div>
         {foot && <footer>{foot}</footer>}
       </section>
     </div>

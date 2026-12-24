@@ -2,6 +2,7 @@ import { flushSync } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onAuthStateChanged, signInWithPopup, signOut } from "firebase/auth";
 import { auth, configured, provider } from "./firebase";
+import { Pushed } from "./components/motion";
 import { Icon } from "./components/ui";
 import { sampleGuess } from "./data/sample";
 import Globe from "./globe/Globe";
@@ -27,8 +28,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // Where the globe sits behind each screen.
 const LAYOUTS = {
   home: (w, h) => ({ cx: w / 2, cy: h * 0.47, r: Math.min(w * 0.43, h * 0.29) }),
-  country: (w, h) => (w > 860 ? { cx: (w - 440) / 2, cy: h / 2, r: Math.min((w - 440) * 0.42, h * 0.4) } : { cx: w / 2, cy: h * 0.2, r: Math.min(w * 0.42, h * 0.17) }),
-  review: (w, h) => ({ cx: w / 2, cy: h * 0.165, r: Math.min(w * 0.4, h * 0.125) }),
+  country: (w, h) => (w > 860 ? { cx: (w - 440) / 2, cy: h / 2, r: Math.min((w - 440) * 0.42, h * 0.4) } : { cx: w / 2, cy: h * 0.205, r: Math.min(w * 0.42, h * 0.17) }),
+  review: (w, h) => ({ cx: w / 2, cy: h * 0.185, r: Math.min(w * 0.4, h * 0.112) }),
   door: (w, h) => ({ cx: w / 2, cy: h * 0.36, r: Math.min(w * 0.43, h * 0.27) }),
 };
 
@@ -100,6 +101,11 @@ function Atlas({ store, checking, onSample, onLeave }) {
   const [toast, setToast] = useState(null);
   const [honour, setHonour] = useState(null);
   const globe = useRef(null);
+  const base = useRef(null);
+  const [covered, setCovered] = useState(false); // something opaque is fully over the base screen
+  const origin = useRef(null); // the coin that was tapped, so it can fly to the stage and back
+  const seen = useRef(new Set()); // tabs stay alive once visited, scroll position and all
+  if (screen === "cabinet" || screen === "stats") seen.current.add(screen);
   const busy = useRef(new Set());
   const [, bump] = useState(0);
   const scanned = useRef(0);
@@ -273,40 +279,65 @@ function Atlas({ store, checking, onSample, onLeave }) {
   const scan = (job = {}) => { setShoot({ purpose: "new", back: screen, ...job }); setOpen(null); setScreen("camera"); };
   const toCountry = (key) => { setOpen(null); setScreen("home"); setCountry(typeof key === "number" ? `country:${key}` : key); };
 
-  const place = !store ? "door" : screen === "review" ? "review" : country ? "country" : "home";
-  const visible = !store || (!open && (screen === "home" || screen === "review"));
-  const tabs = store && !country && !open && ["home", "cabinet", "stats"].includes(screen);
+  const shownUnder = useRef("home");
+  const place = !store ? "door" : (screen === "review" || (screen === "camera" && shoot.back === "review")) ? "review" : country ? "country" : "home";
+  const over = screen === "settings" || screen === "camera";
+  const under = over ? shownUnder.current : screen; // what a pushed screen sits on
+  if (!over) shownUnder.current = screen;
+  const visible = !store || (!covered && (under === "home" || under === "review"));
+  const tabs = store && !(country && under === "home") && ["home", "cabinet", "stats"].includes(under);
+  const toReview = () => { setFiled(0); setFiling(null); setScreen("review"); };
+  const tab = (k) => { // the tab you are on goes back to the top, as on iOS
+    if (k !== screen) { setScreen(k); return; }
+    if (k === "home") goHome();
+    else document.querySelector(".page:not(.away)")?.scrollTo({ top: 0, behavior: "smooth" });
+  };
   const pick = (id) => { if (store && screen === "home") setCountry(id); };
 
   return (
     <div className={`app at-${place}`}>
-      <Globe ref={globe} map={map} layout={LAYOUTS[place]} flat={!!store && prefs.flat && screen === "home"} selected={screen === "home" ? country : null}
-        visible={visible} interactive={!!store && screen === "home"} onPick={pick} />
-      {!store && <Door checking={checking} onSample={onSample} />}
-      {store && screen === "home" && !country && !open && (data.loaded
-        ? <Home sum={sum} past={past} onPast={setPast} moment={moment} onMoment={setMoment} held={held} flat={prefs.flat} onFlat={() => setPrefs({ flat: !prefs.flat })} showValue={prefs.showValue} sample={store.sample} queue={queue.length}
-            onSettings={() => setScreen("settings")} onScan={() => scan()} onReview={() => { setFiled(0); setFiling(null); setScreen("review"); }} onSignIn={onLeave} />
-        : <p className="opening">Opening the cabinet</p>)}
-      {store && screen === "home" && country && !open && <Country place={country} onPlace={setCountry} pieces={pieces} showValue={prefs.showValue} onClose={goHome} onOpen={(p) => setOpen(p.key)} onScan={() => scan()} />}
-      {screen === "cabinet" && !open && <Cabinet pieces={pieces} people={data.people} onOpen={(p) => setOpen(p.key)} onScan={() => scan()} />}
-      {screen === "stats" && !open && <Stats pieces={pieces} showValue={prefs.showValue} onOpen={(p) => setOpen(p.key)} onCountry={toCountry} />}
-      {screen === "settings" && <Settings sample={store.sample} me={store.me} pieces={pieces} onClose={goHome} onSignOut={onLeave} />}
-      {screen === "review" && <Review queue={queue} incoming={incoming} filed={filed} people={data.people} showValue={prefs.showValue} isWaiting={isWaiting} canAsk={able}
-        onAsk={askFor} onFile={file} onFileAll={fileAll} onClose={goHome} onScan={() => scan()}
-        onDiscard={(p) => store.remove(p.entryId).catch(() => say("Not removed. Check the connection."))}
-        onRetake={(p) => scan({ purpose: "retake", piece: p, back: "review" })} />}
-      {screen === "camera" && <Camera sample={store.sample} purpose={shoot.purpose} hint={shoot.hint} onDone={intake}
-        onClose={() => { setScreen(shoot.back || "home"); if (shoot.purpose === "side") setOpen(shoot.piece.key); setShoot({}); }} />}
-      {item && <Item key={item.key} piece={item} people={data.people} store={store} agent={agent} say={say} showValue={prefs.showValue} onClose={() => setOpen(null)} onCountry={toCountry}
-        onAddSide={() => { const side = item.photos.front ? "back" : "front"; scan({ purpose: "side", side, piece: item, hint: side === "back" ? "Photograph the reverse" : "Photograph the front" }); }} />}
+      <div className="base" ref={base} inert={item || over ? "" : undefined}
+        onClickCapture={(e) => { origin.current = e.target.closest("button")?.querySelector(".face:not(.none)") || null; }}>
+        <Globe ref={globe} map={map} layout={LAYOUTS[place]} flat={!!store && prefs.flat && under === "home"} selected={under === "home" ? country : null}
+          visible={visible} interactive={!!store && screen === "home" && !open} onPick={pick} />
+        {!store && <Door checking={checking} onSample={onSample} />}
+        {store && under === "home" && !country && (data.loaded
+          ? <Home sum={sum} past={past} onPast={setPast} moment={moment} onMoment={setMoment} held={held} flat={prefs.flat} onFlat={() => setPrefs({ flat: !prefs.flat })} showValue={prefs.showValue} sample={store.sample} queue={queue.length}
+              onSettings={() => setScreen("settings")} onScan={() => scan()} onReview={toReview} onSignIn={onLeave} />
+          : <p className="opening">Opening the cabinet</p>)}
+        {store && under === "home" && country && <Country place={country} onPlace={setCountry} pieces={pieces} showValue={prefs.showValue} onClose={goHome} onOpen={(p) => setOpen(p.key)} onScan={() => scan()} />}
+        {store && seen.current.has("cabinet") && <Cabinet away={under !== "cabinet"} pieces={pieces} people={data.people} onOpen={(p) => setOpen(p.key)} onScan={() => scan()} />}
+        {store && seen.current.has("stats") && <Stats away={under !== "stats"} pieces={pieces} showValue={prefs.showValue} onOpen={(p) => setOpen(p.key)} onCountry={toCountry} />}
+        {under === "review" && <Review queue={queue} incoming={incoming} filed={filed} people={data.people} showValue={prefs.showValue} isWaiting={isWaiting} canAsk={able}
+          onAsk={askFor} onFile={file} onFileAll={fileAll} onClose={goHome} onScan={() => scan()}
+          onDiscard={(p) => store.remove(p.entryId).catch(() => say("Not removed. Check the connection."))}
+          onRetake={(p) => scan({ purpose: "retake", piece: p, back: "review" })} />}
+        {tabs && (
+          <nav className="tabs">
+            {[["home", "atlas", "Atlas"], ["cabinet", "cabinet", "Cabinet"]].map(([k, i, l]) => <button key={k} aria-current={under === k ? "page" : undefined} onClick={() => tab(k)}><Icon name={i} />{l}</button>)}
+            <button className="scan" onClick={() => scan()}><Icon name="scan" size={28} />Scan</button>
+            <button onClick={toReview}><Icon name="review" />Review{queue.length > 0 && <b>{queue.length}</b>}</button>
+            <button aria-current={under === "stats" ? "page" : undefined} onClick={() => tab("stats")}><Icon name="stats" />Stats</button>
+          </nav>
+        )}
+      </div>
 
-      {tabs && (
-        <nav className="tabs">
-          {[["home", "atlas", "Atlas"], ["cabinet", "cabinet", "Cabinet"]].map(([k, i, l]) => <button key={k} aria-current={screen === k ? "page" : undefined} onClick={() => (k === "home" ? goHome() : setScreen(k))}><Icon name={i} />{l}</button>)}
-          <button className="scan" onClick={() => scan()}><Icon name="scan" size={30} />Scan</button>
-          <button onClick={() => { setFiled(0); setFiling(null); setScreen("review"); }}><Icon name="review" />Review{queue.length > 0 && <b>{queue.length}</b>}</button>
-          <button aria-current={screen === "stats" ? "page" : undefined} onClick={() => setScreen("stats")}><Icon name="stats" />Stats</button>
-        </nav>
+      {screen === "settings" && (
+        <Pushed key="settings" base={base} onCover={setCovered} onClose={goHome}>
+          {(leave) => <Settings sample={store.sample} me={store.me} pieces={pieces} onClose={leave} onSignOut={onLeave} />}
+        </Pushed>
+      )}
+      {item && !over && (
+        <Pushed key={item.key} base={base} origin={origin.current} onCover={setCovered} onClose={() => setOpen(null)}>
+          {(leave) => <Item piece={item} people={data.people} store={store} agent={agent} say={say} showValue={prefs.showValue} onClose={leave} onCountry={toCountry}
+            onAddSide={() => { const side = item.photos.front ? "back" : "front"; scan({ purpose: "side", side, piece: item, hint: side === "back" ? "Photograph the reverse" : "Photograph the front" }); }} />}
+        </Pushed>
+      )}
+      {screen === "camera" && (
+        <Pushed key="camera" mode="up" base={base} onCover={setCovered}
+          onClose={() => { setScreen(shoot.back || "home"); if (shoot.purpose === "side") setOpen(shoot.piece.key); setShoot({}); }}>
+          {(leave) => <Camera sample={store.sample} purpose={shoot.purpose} hint={shoot.hint} onDone={intake} onClose={leave} />}
+        </Pushed>
       )}
       {honour && <div className="honour" role="status" key={honour.id}><b>{honour.title}</b><span>{honour.text}</span></div>}
       {toast && <div className="toast" role="status" key={toast.id}>{toast.text}</div>}

@@ -11,7 +11,7 @@ const rng = (s) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; 
 const hash = (t) => [...t].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 2147483646, 7) + 1;
 
 function arcText(x, str, r, mid, size, flip) {
-  x.font = `600 ${size}px 'Atlas Figures', 'IM FELL Double Pica', serif`;
+  x.font = `600 ${size}px 'Atlas Figures', 'Baskervville Variable', serif`;
   const w = [...str].map((c) => x.measureText(c).width + size * 0.12);
   const total = w.reduce((a, b) => a + b, 0) / r;
   let a = mid + (flip ? total / 2 : -total / 2);
@@ -73,7 +73,7 @@ function coin(spec, side, S) {
     relief(x, lo, hi, () => arcText(x, String(spec.year), r * 0.77, 0, S * 0.085, true));
   } else {
     const [n, ...unit] = spec.face.split(" ");
-    relief(x, ink, lit, () => { x.font = `400 ${S * (n.length > 3 ? 0.26 : n.length > 1 ? 0.36 : 0.46)}px 'Atlas Figures', 'IM FELL Double Pica', serif`; x.fillText(n, 0, spec.hole ? -S * 0.24 : -S * 0.02); });
+    relief(x, ink, lit, () => { x.font = `400 ${S * (n.length > 3 ? 0.26 : n.length > 1 ? 0.36 : 0.46)}px 'Atlas Figures', 'Baskervville Variable', serif`; x.fillText(n, 0, spec.hole ? -S * 0.24 : -S * 0.02); });
     relief(x, lo, hi, () => arcText(x, unit.join(" ").toUpperCase(), r * 0.77, 0, S * 0.085, true));
   }
   x.globalAlpha = 1;
@@ -98,9 +98,9 @@ function note(spec, side, S) {
   x.strokeStyle = `hsl(${hue} 45% 26%)`; x.lineWidth = 3; x.strokeRect(9, 9, w - 18, h - 18); x.lineWidth = 1; x.strokeRect(15, 15, w - 30, h - 30);
   x.fillStyle = `hsl(${hue} 50% 20%)`; x.textAlign = "center"; x.textBaseline = "middle";
   const [n, ...unit] = spec.face.split(" ");
-  x.font = `400 ${h * 0.34}px 'Atlas Figures', 'IM FELL Double Pica', serif`;
+  x.font = `400 ${h * 0.34}px 'Atlas Figures', 'Baskervville Variable', serif`;
   x.fillText(n, side === "front" ? w * 0.27 : w * 0.7, h * 0.48);
-  x.font = `600 ${h * 0.085}px 'Atlas Figures', 'IM FELL Double Pica', serif`;
+  x.font = `600 ${h * 0.085}px 'Atlas Figures', 'Baskervville Variable', serif`;
   x.fillText(spec.legend.toUpperCase(), w / 2, h * 0.15);
   x.fillText(`${unit.join(" ").toUpperCase()}  ·  ${spec.year}`, w / 2, h * 0.86);
   x.save(); x.translate(side === "front" ? w * 0.7 : w * 0.28, h * 0.5); x.beginPath(); x.ellipse(0, 0, h * 0.27, h * 0.33, 0, 0, 7); x.fillStyle = `hsl(${hue} 30% 70%)`; x.fill(); x.stroke(); x.fillStyle = `hsl(${hue} 45% 28%)`; MOTIFS[hash(spec.legend) % MOTIFS.length](x, h * 0.18); x.restore();
@@ -119,7 +119,7 @@ export function sampleFace(spec, side) {
 export function sampleTray(specs, side, W = 1200, H = 1600) {
   const c = Object.assign(document.createElement("canvas"), { width: W, height: H });
   const x = c.getContext("2d");
-  x.fillStyle = "#1d2a30"; x.fillRect(0, 0, W, H);
+  x.fillStyle = "#2b1d16"; x.fillRect(0, 0, W, H);
   const rand = rng(specs.length * 97 + 5);
   for (let i = 0; i < 9000; i += 1) { x.fillStyle = `rgba(${rand() > 0.5 ? "255,255,255" : "0,0,0"},.035)`; x.fillRect(rand() * W, rand() * H, 2, 2); }
   const many = specs.length > 1;
