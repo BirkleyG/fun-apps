@@ -182,7 +182,7 @@ npm run build
 
 ## Coin Atlas App
 
-Scan coins and banknotes one at a time or a tray at once, confirm what they are, and watch their countries fill with paint on a globe. Open it with `?sample` to explore a sample cabinet without signing in.
+Photograph the bare table, then the front, then the back, for one coin or note or a whole tray at once, confirm what they are, and watch their countries fill with paint on a globe. Open it with `?sample` to explore a sample cabinet without signing in.
 
 An AI agent can do the identification, the history and the value estimates. See `apps/coin-atlas/AGENT.md`.
 

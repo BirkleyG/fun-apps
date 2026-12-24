@@ -1,181 +1,6 @@
-/* Finding coins and notes on a plain background, in the browser, a few times a second. */
+/* Judging a frame, cutting pieces out of it, and pairing two sides. Finding them is in detect.js. */
 
 const toGrey = (d, i) => d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
-
-function median(list) {
-  const s = [...list].sort((a, b) => a - b);
-  return s[s.length >> 1] || 0;
-}
-
-/** Foreground mask: how far each pixel is from the colour of the table. */
-function mask(img, w, h) {
-  const d = img.data;
-  const edge = [[], [], []];
-  const m = Math.max(2, Math.round(w * 0.025));
-  for (let y = 0; y < h; y += 2)
-    for (let x = 0; x < w; x += 2)
-      if (x < m || y < m || x >= w - m || y >= h - m) {
-        const i = (y * w + x) * 4;
-        edge[0].push(d[i]);
-        edge[1].push(d[i + 1]);
-        edge[2].push(d[i + 2]);
-      }
-  const bg = edge.map(median);
-  const diff = new Float32Array(w * h);
-  const hist = new Uint32Array(256);
-  for (let i = 0; i < diff.length; i += 1) {
-    const r = d[i * 4] - bg[0];
-    const g = d[i * 4 + 1] - bg[1];
-    const b = d[i * 4 + 2] - bg[2];
-    // A shadow only darkens the table, so distance in brightness counts for less than distance in colour.
-    const l = (r + g + b) / 3;
-    const c = Math.hypot(r - l, g - l, b - l);
-    diff[i] = Math.min(255, Math.abs(l) * 0.9 + c * 1.6);
-    hist[diff[i] | 0] += 1;
-  }
-  // Otsu's threshold, with a floor so an empty table stays empty.
-  let sum = 0;
-  hist.forEach((n, v) => { sum += n * v; });
-  let wb = 0;
-  let sb = 0;
-  let best = 0;
-  let cut = 26;
-  hist.forEach((n, v) => {
-    wb += n;
-    if (!wb || wb === diff.length) return;
-    sb += n * v;
-    const mb = sb / wb;
-    const mf = (sum - sb) / (diff.length - wb);
-    const s = wb * (diff.length - wb) * (mb - mf) ** 2;
-    if (s > best) { best = s; cut = v; }
-  });
-  cut = Math.max(26, Math.min(cut * 0.72, 90));
-  const on = new Uint8Array(w * h);
-  for (let i = 0; i < on.length; i += 1) on[i] = diff[i] > cut ? 1 : 0;
-
-  // Fill holes: whatever the outside cannot reach is inside something.
-  const out = new Uint8Array(w * h);
-  const stack = [];
-  const seed = (i) => { if (!on[i] && !out[i]) { out[i] = 1; stack.push(i); } };
-  for (let x = 0; x < w; x += 1) { seed(x); seed((h - 1) * w + x); }
-  for (let y = 0; y < h; y += 1) { seed(y * w); seed(y * w + w - 1); }
-  while (stack.length) {
-    const i = stack.pop();
-    const x = i % w;
-    if (x > 0) seed(i - 1);
-    if (x < w - 1) seed(i + 1);
-    if (i >= w) seed(i - w);
-    if (i < w * (h - 1)) seed(i + w);
-  }
-  for (let i = 0; i < on.length; i += 1) on[i] = out[i] ? 0 : 1;
-  return on;
-}
-
-/** Distance from each foreground pixel to the background (chamfer, good to a few percent). */
-function distances(on, w, h) {
-  const D = new Float32Array(w * h);
-  const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : D[y * w + x]);
-  for (let y = 0; y < h; y += 1)
-    for (let x = 0; x < w; x += 1)
-      if (on[y * w + x]) D[y * w + x] = Math.min(at(x - 1, y) + 1, at(x, y - 1) + 1, at(x - 1, y - 1) + 1.414, at(x + 1, y - 1) + 1.414);
-  for (let y = h - 1; y >= 0; y -= 1)
-    for (let x = w - 1; x >= 0; x -= 1)
-      if (on[y * w + x])
-        D[y * w + x] = Math.min(D[y * w + x], at(x + 1, y) + 1, at(x, y + 1) + 1, at(x + 1, y + 1) + 1.414, at(x - 1, y + 1) + 1.414);
-  return D;
-}
-
-/** The tightest rectangle at any angle round a blob: how a banknote looks when it is not quite straight. */
-function tightRect(cells, on, w, h) {
-  const rim = cells.filter((i) => { const x = i % w; return !x || x === w - 1 || i < w || i >= w * (h - 1) || !on[i - 1] || !on[i + 1] || !on[i - w] || !on[i + w]; });
-  let best = null;
-  for (let deg = -45; deg < 45; deg += 1.5) {
-    const c = Math.cos((deg * Math.PI) / 180);
-    const s = Math.sin((deg * Math.PI) / 180);
-    let [u0, u1, v0, v1] = [1e9, -1e9, 1e9, -1e9];
-    for (const i of rim) {
-      const x = i % w;
-      const y = (i / w) | 0;
-      const u = x * c + y * s;
-      const v = y * c - x * s;
-      if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
-    }
-    const rw = u1 - u0 + 1;
-    const rh = v1 - v0 + 1;
-    if (!best || rw * rh < best.rw * best.rh) {
-      const [u, v] = [(u0 + u1) / 2, (v0 + v1) / 2];
-      best = { deg, rw, rh, cx: u * c - v * s, cy: u * s + v * c };
-    }
-  }
-  return { ...best, fill: cells.length / (best.rw * best.rh), aspect: Math.max(best.rw, best.rh) / Math.min(best.rw, best.rh) };
-}
-
-/**
- * → [{ x, y, w, h, round, bill, turn }] in 0..1 of the image, reading order.
- * For a banknote the box is the note itself and `turn` is how many degrees it is rotated about its centre.
- */
-export function findPieces(img, w, h) {
-  const on = mask(img, w, h);
-  const D = distances(on, w, h);
-  const label = new Int32Array(w * h);
-  const found = [];
-  const minR = Math.min(w, h) * 0.028;
-  for (let s = 0, n = 0; s < on.length; s += 1) {
-    if (!on[s] || label[s]) continue;
-    n += 1;
-    const cells = [s];
-    label[s] = n;
-    let [x0, y0, x1, y1, peak] = [w, h, 0, 0, 0];
-    for (let k = 0; k < cells.length; k += 1) {
-      const i = cells[k];
-      const x = i % w;
-      const y = (i / w) | 0;
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-      peak = Math.max(peak, D[i]);
-      [x > 0 && i - 1, x < w - 1 && i + 1, y > 0 && i - w, y < h - 1 && i + w].forEach((j) => {
-        if (j !== false && on[j] && !label[j]) { label[j] = n; cells.push(j); }
-      });
-    }
-    if (peak < minR) continue;
-    const bw = x1 - x0 + 1;
-    const bh = y1 - y0 + 1;
-    const fill = cells.length / (bw * bh);
-    const circle = cells.length / (Math.PI * peak * peak);
-    const aspect = Math.max(bw, bh) / Math.min(bw, bh);
-    if (circle < 1.32 && aspect < 1.3) {
-      found.push({ x0, y0, bw, bh, round: true });
-      continue;
-    }
-    const t = tightRect(cells, on, w, h);
-    if (t.fill > 0.87 && t.aspect > 1.35 && t.aspect < 3.4) {
-      found.push({ x0: t.cx - t.rw / 2, y0: t.cy - t.rh / 2, bw: t.rw, bh: t.rh, round: false, bill: true, turn: t.deg });
-    } else if (fill > 0.82 && aspect < 3.2) {
-      found.push({ x0, y0, bw, bh, round: false });
-    } else {
-      // Touching coins: take the deepest point, claim its circle, repeat.
-      const left = cells.filter((i) => D[i] >= minR).sort((a, b) => D[b] - D[a]);
-      const got = [];
-      left.forEach((i) => {
-        const c = { x: i % w, y: (i / w) | 0, r: D[i] };
-        if (c.r > peak * 0.42 && got.every((g) => Math.hypot(g.x - c.x, g.y - c.y) > (g.r + c.r) * 0.82)) got.push(c);
-      });
-      if (got.length > 1) got.forEach((c) => found.push({ x0: c.x - c.r, y0: c.y - c.r, bw: c.r * 2, bh: c.r * 2, round: true }));
-      else found.push({ x0, y0, bw, bh, round: aspect < 1.3 });
-    }
-  }
-  const list = found
-    .map((f) => ({ x: f.x0 / w, y: f.y0 / h, w: f.bw / w, h: f.bh / h, round: f.round, bill: !!f.bill, turn: f.turn || 0 }))
-    .filter((f) => f.w < 0.97 || f.h < 0.97);
-  const row = median(list.map((f) => f.h)) || 1;
-  const mid = (f) => f.y + f.h / 2;
-  const rows = [];
-  [...list].sort((a, b) => mid(a) - mid(b)).forEach((f) => {
-    const r = rows.at(-1);
-    if (r && mid(f) - mid(r[0]) < row * 0.6) r.push(f);
-    else rows.push([f]);
-  });
-  return rows.flatMap((r) => r.sort((a, b) => a.x - b.x));
-}
 
 /** Focus, glare, darkness and movement for one small frame. */
 export function measure(img, w, h, prevGrey, box) {
@@ -203,19 +28,92 @@ export function measure(img, w, h, prevGrey, box) {
   return { grey: g, sharp: lap2 / n - (lap / n) ** 2, glare: hot / n, light: light / n, move: prevGrey ? move : 99 };
 }
 
+/** A tiny likeness of what is inside a box, evened out so that only the design counts. */
+export function likeness(grey, w, h, box) {
+  const N = 18;
+  const o = [];
+  for (let j = 0; j < N; j += 1)
+    for (let i = 0; i < N; i += 1) {
+      const [u, v] = [(i + 0.5) / N - 0.5, (j + 0.5) / N - 0.5];
+      if (Math.hypot(u, v) > 0.46) continue;
+      const t = ((box.turn || 0) * Math.PI) / 180;
+      const [dx, dy] = [u * box.w * w, v * box.h * h];
+      const x = Math.round((box.x + box.w / 2) * w + dx * Math.cos(t) - dy * Math.sin(t));
+      const y = Math.round((box.y + box.h / 2) * h + dx * Math.sin(t) + dy * Math.cos(t));
+      let [s, n] = [0, 0];
+      for (let b = -2; b <= 2; b += 2) for (let a = -2; a <= 2; a += 2) if (x + a >= 0 && y + b >= 0 && x + a < w && y + b < h) { s += grey[(y + b) * w + x + a]; n += 1; }
+      o.push(n ? s / n : 0);
+    }
+  const mean = o.reduce((s, q) => s + q, 0) / o.length;
+  const size = Math.sqrt(o.reduce((s, q) => s + (q - mean) ** 2, 0)) || 1;
+  return o.map((q) => (q - mean) / size);
+}
+/** 1 for the same picture, around 0 for a different one. */
+export const alike = (a, b) => a.reduce((s, q, i) => s + q * b[i], 0);
+
 /** What to tell the person holding the phone, or null when the light is good. */
-export function lightingAdvice(m) {
+export function lightingAdvice(m, bare) { // a dark table is not a dark room, so be slow to complain about one
   if (m.glare > 0.09) return "Glare. Tilt the phone or soften the light.";
-  if (m.light < 46) return "Too dark. Move toward a window or turn on the torch.";
+  if (m.light < (bare ? 12 : 46)) return "Too dark. Move toward a window or turn on the torch.";
   return null;
 }
 
-/** Cut one piece out of the full-size frame as a JPEG. */
+/** Flatten four corners, in source pixels, into an upright rectangle. */
+function flatten(source, quad, max) {
+  const len = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+  let q = quad;
+  if (len(q[0], q[1]) + len(q[3], q[2]) < len(q[1], q[2]) + len(q[0], q[3])) q = [q[3], q[0], q[1], q[2]]; // lay it down
+  const rw = (len(q[0], q[1]) + len(q[3], q[2])) / 2;
+  const rh = (len(q[1], q[2]) + len(q[0], q[3])) / 2;
+  const k = Math.min(1, max / rw);
+  const [W, H] = [Math.max(2, Math.round(rw * k)), Math.max(2, Math.round(rh * k))];
+  // Read only the part of the photo the note is in, already at the size we need.
+  const x0 = Math.min(...q.map((p) => p[0])) - 2;
+  const y0 = Math.min(...q.map((p) => p[1])) - 2;
+  const sw = Math.max(...q.map((p) => p[0])) + 2 - x0;
+  const sh = Math.max(...q.map((p) => p[1])) + 2 - y0;
+  const part = Object.assign(document.createElement("canvas"), { width: Math.ceil(sw * k), height: Math.ceil(sh * k) });
+  const px = part.getContext("2d", { willReadFrequently: true });
+  px.imageSmoothingQuality = "high";
+  px.drawImage(source, x0, y0, sw, sh, 0, 0, sw * k, sh * k);
+  const from = px.getImageData(0, 0, part.width, part.height);
+  const [A, B, C, D] = q.map(([x, y]) => [(x - x0) * k, (y - y0) * k]);
+  // The projective map from the unit square to the four corners.
+  const [sx, sy] = [A[0] - B[0] + C[0] - D[0], A[1] - B[1] + C[1] - D[1]];
+  const [ax, ay, bx, by] = [B[0] - C[0], B[1] - C[1], D[0] - C[0], D[1] - C[1]];
+  const det = ax * by - bx * ay || 1e-9;
+  const g = (sx * by - bx * sy) / det;
+  const h = (ax * sy - sx * ay) / det;
+  const m = [B[0] - A[0] + g * B[0], D[0] - A[0] + h * D[0], A[0], B[1] - A[1] + g * B[1], D[1] - A[1] + h * D[1], A[1]];
+  const c = Object.assign(document.createElement("canvas"), { width: W, height: H });
+  const cx = c.getContext("2d");
+  const to = cx.createImageData(W, H);
+  const [pw, ph, s, d] = [part.width, part.height, from.data, to.data];
+  for (let y = 0, o = 0; y < H; y += 1) {
+    const v = (y + 0.5) / H;
+    for (let x = 0; x < W; x += 1, o += 4) {
+      const u = (x + 0.5) / W;
+      const z = g * u + h * v + 1;
+      const X = Math.max(0, Math.min(pw - 1.01, (m[0] * u + m[1] * v + m[2]) / z - 0.5));
+      const Y = Math.max(0, Math.min(ph - 1.01, (m[3] * u + m[4] * v + m[5]) / z - 0.5));
+      const i = ((Y | 0) * pw + (X | 0)) * 4;
+      const [fx, fy] = [X - (X | 0), Y - (Y | 0)];
+      for (let n = 0; n < 3; n += 1) d[o + n] = (s[i + n] * (1 - fx) + s[i + 4 + n] * fx) * (1 - fy) + (s[i + pw * 4 + n] * (1 - fx) + s[i + pw * 4 + 4 + n] * fx) * fy;
+      d[o + 3] = 255;
+    }
+  }
+  cx.putImageData(to, 0, 0);
+  return c;
+}
+
+/** Cut one piece out of the full-size frame as a JPEG: a coin made round again, a note made square. */
 export function crop(source, sw, sh, box, max = box.bill ? 1400 : 900) {
+  if (box.quad) return flatten(source, box.quad.map(([x, y]) => [x * sw, y * sh]), max).toDataURL("image/jpeg", 0.88);
   const pad = box.round ? 0.07 : box.bill ? 0.012 : 0.03;
-  let w = box.w * sw * (1 + pad * 2);
+  const e = box.ring;
+  let w = (e ? Math.max(e.a, e.b) * 2 : box.w) * sw * (1 + pad * 2);
   let h = box.h * sh * (1 + pad * 2);
-  if (box.round) w = h = Math.max(w, h);
+  if (box.round) w = h = e ? w : Math.max(w, h);
   const cx = (box.x + box.w / 2) * sw;
   const cy = (box.y + box.h / 2) * sh;
   const k = Math.min(1, max / Math.max(w, h));
@@ -224,12 +122,16 @@ export function crop(source, sw, sh, box, max = box.bill ? 1400 : 900) {
   c.height = Math.max(1, Math.round(h * k));
   const x = c.getContext("2d");
   x.imageSmoothingQuality = "high";
-  if (box.turn) { // set a crooked note straight
-    x.translate(c.width / 2, c.height / 2);
-    x.rotate((-box.turn * Math.PI) / 180);
-    x.scale(k, k);
-    x.drawImage(source, -cx, -cy);
-  } else x.drawImage(source, cx - w / 2, cy - h / 2, w, h, 0, 0, c.width, c.height);
+  x.translate(c.width / 2, c.height / 2);
+  x.scale(k, k);
+  if (e) { // a tilted phone sees an ellipse: stretch it back into a circle
+    const t = (e.turn * Math.PI) / 180;
+    const r = Math.max(e.a, e.b);
+    x.rotate(t);
+    x.scale(r / e.a, r / e.b);
+    x.rotate(-t);
+  } else if (box.turn) x.rotate((-box.turn * Math.PI) / 180);
+  x.drawImage(source, -cx, -cy);
   return c.toDataURL("image/jpeg", 0.88);
 }
 
