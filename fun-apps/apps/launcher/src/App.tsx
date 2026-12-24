@@ -166,7 +166,7 @@ function Launcher() {
     },
     {
       title: "Coin Atlas",
-      subtitle: "A cartographic collection map for world coins, bills, and history.",
+      subtitle: "Scan world coins and banknotes, and paint in the globe they came from.",
       signal: "CA",
       meta: "Collector map",
       href: getCoinAtlasUrl(),

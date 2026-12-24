@@ -1,0 +1,118 @@
+# Connecting an agent to Coin Atlas
+
+Coin Atlas does not care who identifies a piece. Settings, "Who identifies the coins", offers four choices:
+
+| Setting | What happens | Good for |
+| --- | --- | --- |
+| Me | You type the record. | No agent at all |
+| Claude | The phone calls the Claude API with your own key. | The quickest start |
+| My agent | The phone POSTs each piece to a web address you run. | An agent with an HTTP endpoint |
+| Queue | Your agent watches Firestore and fills in the scans that are waiting. | An agent that runs in the background |
+
+An agent's answer never goes on the map by itself. It becomes a `guess` on a piece in the review queue, and a person confirms it.
+
+Settings are kept on each device. Keys and tokens are never written to Firestore.
+
+## The guess
+
+All the agent modes end in this object. The full JSON Schema is `GUESS_SCHEMA` in `src/lib/identify.js`.
+
+```json
+{
+  "kind": "coin",
+  "name": "2 Kroner",
+  "issuer_code": "NO",
+  "issuer_name": "Norway",
+  "year": "1957",
+  "year_is_approximate": false,
+  "metal": "Copper-nickel",
+  "weight_g": 7,
+  "diameter_mm": 27,
+  "blurb": "Two or three sentences, like a museum label.",
+  "value_low_usd": 1,
+  "value_high_usd": 3,
+  "value_basis": "collector estimate",
+  "value_confidence": "medium",
+  "confidence": 0.72,
+  "doubt": "Check the last digit of the date",
+  "alternatives": [
+    { "name": "2 Kronor", "issuer_code": "SE", "issuer_name": "Sweden", "year": "1957", "reason": "Swedish legend" }
+  ]
+}
+```
+
+(The numbers above show the format. They are not a real identification.)
+
+- `kind` is `coin` or `bill`.
+- `issuer_code` is an ISO 3166 alpha-2 code, or the id of a historical state from `src/data/historical.js` (`soviet-union`, `yugoslavia`). If the code is empty or unknown, the app tries `issuer_name`.
+- `confidence` is 0 to 1. From 0.85 the piece is a "Strong match" and is included in "Confirm all". Below 0.85, send two or three `alternatives`, which become one-tap choices.
+- `value_basis` is `face value`, `melt value` or `collector estimate`. Leave both values `null` if you have no basis for a range.
+- Only a `name` or an issuer is required. Anything missing is left blank for the owner.
+
+## My agent (HTTP)
+
+The app sends `POST` with `Content-Type: application/json`, and `Authorization: Bearer <token>` if a token is set.
+
+```json
+{
+  "protocol": "coin-atlas/1",
+  "task": "identify",
+  "images": [
+    { "side": "front", "type": "base64", "media_type": "image/jpeg", "data": "..." },
+    { "side": "back", "type": "base64", "media_type": "image/jpeg", "data": "..." }
+  ],
+  "known": null,
+  "schema": {},
+  "historical_issuers": [{ "id": "soviet-union", "name": "Soviet Union", "years": "1922–1991" }]
+}
+```
+
+- An image is either `base64` as above or `{ "type": "url", "url": "..." }`. There may be only one side.
+- `known` is set when the owner asks for the missing details of a piece already in the collection. Treat what it says as correct and complete the rest.
+- Answer `200` with the guess, or with `{ "guess": { ... } }`, within two minutes.
+
+The second task asks for another fun fact:
+
+```json
+{ "protocol": "coin-atlas/1", "task": "fact", "known": { "name": "2 Kroner", "issuer": "Norway", "year": "1957" }, "already_told": ["..."] }
+```
+
+Answer `{ "fact": "One or two sentences." }`.
+
+The address must be HTTPS and must allow the site through CORS, including the preflight `OPTIONS` request:
+
+```
+Access-Control-Allow-Origin: https://<your GitHub Pages host>
+Access-Control-Allow-Headers: content-type, authorization
+Access-Control-Allow-Methods: POST, OPTIONS
+```
+
+## Queue (Firestore)
+
+New scans are documents in `sharedApps/coin-atlas/entries`. The ones for you have:
+
+```
+status        "review"
+agent.status  "waiting"
+items[0].photos  [{ url, side: "front" | "back", round }]
+```
+
+`url` is a Firebase Storage download link, or a small `data:` image if the upload failed.
+
+1. Listen for documents where `agent.status == "waiting"`, and check that `status` is `review`.
+2. Look at the photos and build a guess.
+3. Update only these fields:
+
+```js
+await updateDoc(entry, { guess, agent: { status: "done" } });
+// or, if you could not tell:
+await updateDoc(entry, { agent: { status: "failed", error: "One short sentence for the owner." } });
+```
+
+Do not change `status`, `items` or the country fields. The app sets those when a person confirms. "Tell me something else about it" on an item is not available in this mode, because it needs an answer straight away.
+
+The agent needs write access to Firestore: a service account (keep it on the agent's machine, never in this repository) or a signed-in user.
+
+## Trying it
+
+Open the app with `?sample` for a cabinet that lives in memory only. With "Claude" or "My agent" set up, the sample scans go to your real agent, so you can test without touching the collection. Queue mode needs the real database.

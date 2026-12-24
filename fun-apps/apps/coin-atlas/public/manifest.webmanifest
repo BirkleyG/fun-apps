@@ -4,8 +4,8 @@
   "start_url": "/fun-apps/coin-atlas/",
   "scope": "/fun-apps/coin-atlas/",
   "display": "standalone",
-  "background_color": "#0b1020",
-  "theme_color": "#0b1020",
+  "background_color": "#070b0c",
+  "theme_color": "#070b0c",
   "icons": [
     {
       "src": "/fun-apps/coin-atlas/icons/icon-192.png",
