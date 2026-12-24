@@ -2,8 +2,8 @@ import { HISTORICAL } from "../data/historical";
 import { auth } from "../firebase";
 import { num } from "./pieces";
 
-// Devon's doorway (agent/relay.mjs). Empty until it is running, which hides the choice in Settings.
-export const DEVON_URL = "";
+// Devon's doorway (agent/relay.mjs). Emptying it hides the choice in Settings.
+export const DEVON_URL = "https://coin-relay-production.up.railway.app/identify";
 
 /*
   One contract, three ways to fill it: Claude directly, your own agent over HTTP, or an agent that

@@ -87,7 +87,9 @@ function Door({ checking, onSample }) {
 }
 
 function Atlas({ store, checking, onSample, onLeave }) {
-  const prefs = usePrefs();
+  const saved = usePrefs();
+  // The sample cabinet has no sign-in to show Devon, so its own pretend agent answers there.
+  const prefs = useMemo(() => (store?.sample && saved.agent === "devon" ? { ...saved, agent: "off" } : saved), [store, saved]);
   const [data, setData] = useState({ entries: [], people: [], loaded: false, error: null });
   const [screen, setScreen] = useState("home"); // home | cabinet | stats | review | camera | settings
   const [country, setCountry] = useState(null); // "country:276" or "historical:yugoslavia"

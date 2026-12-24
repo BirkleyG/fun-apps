@@ -3,12 +3,15 @@ import { useSyncExternalStore } from "react";
 // Kept on this device only. The agent key must never go to Firestore, which both people can read.
 const KEY = "coin-atlas:prefs";
 const DEFAULTS = {
-  agent: "off", claudeKey: "", model: "claude-opus-5-6", agentUrl: "", agentToken: "",
+  agent: "devon", claudeKey: "", model: "claude-opus-5-6", agentUrl: "", agentToken: "",
   showValue: true, flat: false,
 };
 const read = () => {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || "{}") };
+    const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+    // Once: phones set up before Devon was connected move over, unless they use their own Claude key or agent.
+    if (!saved.devonSet && ["off", "inbox"].includes(saved.agent)) saved.agent = "devon";
+    return { ...DEFAULTS, ...saved, devonSet: true };
   } catch {
     return DEFAULTS;
   }

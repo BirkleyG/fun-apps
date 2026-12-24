@@ -1,9 +1,10 @@
 # Connecting an agent to Coin Atlas
 
-Coin Atlas does not care who identifies a piece. Settings, "Who identifies the coins", offers four choices:
+Coin Atlas does not care who identifies a piece. Settings, "Who identifies the coins", offers these choices:
 
 | Setting | What happens | Good for |
 | --- | --- | --- |
+| Devon | The default. Your scan goes straight to Devon (see below). | Birkley and his dad |
 | Me | You type the record. | No agent at all |
 | Claude | The phone calls the Claude API with your own key. | The quickest start |
 | My agent | The phone POSTs each piece to a web address you run. | An agent with an HTTP endpoint |
@@ -121,6 +122,7 @@ The app sends the scan to `agent/relay.mjs`, a small public doorway, which passe
 - There is no key to set up, and Devon has no access to the database.
 - The app attaches your Google sign-in. `server.py` checks Google's signature, the project, the expiry, and that the email is on a list kept on that machine (`COIN_ATLAS_ALLOW`, one per line).
 - `DEVON_URL` in `src/lib/identify.js` is the doorway's address. While it is empty the choice is hidden.
+- The doorway is the Railway service `coin-relay`: the `node:24-alpine` image running a copy of `relay.mjs` held in the `RELAY_B64` variable. Railway is not connected to this repository, so after changing `relay.mjs`, update that variable and redeploy.
 
 ```
 python3 -m unittest discover -s agent
