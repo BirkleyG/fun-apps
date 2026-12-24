@@ -1,4 +1,5 @@
 import { Icon, Seg } from "../components/ui";
+import Gift from "../components/Gift";
 import { Dial } from "../components/motion";
 import { MOMENTS, statesAt } from "../lib/history";
 import { range } from "../lib/pieces";
@@ -20,6 +21,7 @@ export default function Home({ sum, flat, onFlat, past, onPast, moment, onMoment
         <div><dd>{sum.items}</dd><dt>{sum.items === 1 ? "piece" : "pieces"}</dt></div>
         {showValue && sum.valued > 0 && <div className="quiet"><dd>{range(sum.low, sum.high)}</dd><dt>estimated</dt></div>}
       </dl>
+      <Gift />
       <div className="home-foot">
         {sample && !past && <button className="strip" onClick={onSignIn}>You are looking at a sample cabinet<b>Leave</b></button>}
         {queue > 0
