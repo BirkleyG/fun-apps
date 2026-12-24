@@ -114,6 +114,17 @@ Do not change `status`, `items` or the country fields. The app sets those when a
 
 The agent needs write access to Firestore: a service account (keep it on the agent's machine, never in this repository) or a signed-in user.
 
+### Running the watcher
+
+`agent/watcher.py` is a ready-made queue agent. It checks for waiting scans every 8 seconds, identifies each with the same instructions the app uses, and writes back only `guess` and `agent`. If you retake or confirm a piece while it is working, its answer is dropped.
+
+It needs Python 3 with `requests`, `Pillow` and `google-auth`, the `hermes` command for the model, and a service account key with the **Cloud Datastore User** role at `/opt/data/secrets/coin-atlas-sa.json` (or `COIN_ATLAS_KEY`). Without the key it exits quietly; deleting the key stops it.
+
+```
+python3 agent/watcher.py
+python3 -m unittest discover -s agent
+```
+
 ## Trying it
 
 Open the app with `?sample` for a cabinet that lives in memory only. With "Claude" or "My agent" set up, the sample scans go to your real agent, so you can test without touching the collection. Queue mode needs the real database.
