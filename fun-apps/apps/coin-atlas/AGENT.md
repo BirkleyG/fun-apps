@@ -45,6 +45,7 @@ All the agent modes end in this object. The full JSON Schema is `GUESS_SCHEMA` i
 
 - `kind` is `coin` or `bill`.
 - `issuer_code` is an ISO 3166 alpha-2 code, or the id of a historical state from `src/data/historical.js` (`soviet-union`, `yugoslavia`). If the code is empty or unknown, the app tries `issuer_name`.
+- If the piece was issued by a state that is gone, use that state and not its successor: a Yugoslav coin is `yugoslavia`, not `RS`. This is what puts it on the historical map.
 - `confidence` is 0 to 1. From 0.85 the piece is a "Strong match" and is included in "Confirm all". Below 0.85, send two or three `alternatives`, which become one-tap choices.
 - `value_basis` is `face value`, `melt value` or `collector estimate`. Leave both values `null` if you have no basis for a range.
 - Only a `name` or an issuer is required. Anything missing is left blank for the owner.

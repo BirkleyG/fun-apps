@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { Icon } from "../components/ui";
-import { LEVELS, range } from "../lib/pieces";
+import { Icon, Seg } from "../components/ui";
+import { MOMENTS, statesAt } from "../lib/history";
+import { range } from "../lib/pieces";
 
-export default function Home({ sum, flat, onFlat, showValue, onSettings, queue, sample, onScan, onReview, onSignIn }) {
-  const [key, setKey] = useState(false);
+export default function Home({ sum, flat, onFlat, past, onPast, moment, onMoment, held, showValue, onSettings, queue, sample, onScan, onReview, onSignIn }) {
+  const states = statesAt(moment);
+  const got = states.filter((h) => held.has(h.id)).length;
   return (
     <div className="home">
       <header>
@@ -19,24 +20,18 @@ export default function Home({ sum, flat, onFlat, showValue, onSettings, queue, 
         {showValue && sum.valued > 0 && <div className="quiet"><dd>{range(sum.low, sum.high)}</dd><dt>estimated</dt></div>}
       </dl>
       <div className="home-foot">
-        {sample && <button className="strip" onClick={onSignIn}>You are looking at a sample cabinet<b>Leave</b></button>}
+        {sample && !past && <button className="strip" onClick={onSignIn}>You are looking at a sample cabinet<b>Leave</b></button>}
         {queue > 0
           ? <button className="strip hot" onClick={onReview}>{queue} waiting for review<b>Open</b></button>
-          : sum.items === 0 && <button className="strip hot" onClick={onScan}>The world is dark. Scan your first coin.<b>Scan</b></button>}
-        <div className="legend">
-          <button onClick={() => setKey(!key)} aria-expanded={key}>
-            {LEVELS.map((l) => <i key={l.level} className={`swatch l${l.level}`} />)}
-            {!key && <span>What the paint means</span>}
-          </button>
-          {key && (
-            <ol>
-              {LEVELS.map((l, i) => (
-                <li key={l.level}><i className={`swatch l${l.level}`} /><b>{l.name}</b><span>{LEVELS[i + 1] ? `${l.from}–${LEVELS[i + 1].from - 1}` : `${l.from}+`} pieces</span></li>
-              ))}
-              <li><i className="swatch hatch" /><b>Hatched</b><span>historical state only</span></li>
-            </ol>
-          )}
-        </div>
+          : sum.items === 0 && <button className="strip hot" onClick={onScan}>The world is dark. Scan your first piece.<b>Scan</b></button>}
+        {past && (
+          <div className="moment">
+            <button className="icon" disabled={moment === 0} onClick={() => onMoment(moment - 1)} aria-label="Earlier"><Icon name="back" /></button>
+            <p aria-live="polite"><b>{MOMENTS[moment]}</b><span>{got} of {states.length} {states.length === 1 ? "state" : "states"} collected</span></p>
+            <button className="icon" disabled={moment === MOMENTS.length - 1} onClick={() => onMoment(moment + 1)} aria-label="Later"><Icon name="next" /></button>
+          </div>
+        )}
+        <Seg label="Map" value={past ? "past" : "today"} onChange={(v) => onPast(v === "past")} options={[["today", "By country"], ["past", "Historical"]]} />
       </div>
     </div>
   );

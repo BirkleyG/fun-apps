@@ -85,7 +85,35 @@ function distances(on, w, h) {
   return D;
 }
 
-/** → [{ x, y, w, h, round }] in 0..1 of the image, reading order. */
+/** The tightest rectangle at any angle round a blob: how a banknote looks when it is not quite straight. */
+function tightRect(cells, on, w, h) {
+  const rim = cells.filter((i) => { const x = i % w; return !x || x === w - 1 || i < w || i >= w * (h - 1) || !on[i - 1] || !on[i + 1] || !on[i - w] || !on[i + w]; });
+  let best = null;
+  for (let deg = -45; deg < 45; deg += 1.5) {
+    const c = Math.cos((deg * Math.PI) / 180);
+    const s = Math.sin((deg * Math.PI) / 180);
+    let [u0, u1, v0, v1] = [1e9, -1e9, 1e9, -1e9];
+    for (const i of rim) {
+      const x = i % w;
+      const y = (i / w) | 0;
+      const u = x * c + y * s;
+      const v = y * c - x * s;
+      if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+    }
+    const rw = u1 - u0 + 1;
+    const rh = v1 - v0 + 1;
+    if (!best || rw * rh < best.rw * best.rh) {
+      const [u, v] = [(u0 + u1) / 2, (v0 + v1) / 2];
+      best = { deg, rw, rh, cx: u * c - v * s, cy: u * s + v * c };
+    }
+  }
+  return { ...best, fill: cells.length / (best.rw * best.rh), aspect: Math.max(best.rw, best.rh) / Math.min(best.rw, best.rh) };
+}
+
+/**
+ * → [{ x, y, w, h, round, bill, turn }] in 0..1 of the image, reading order.
+ * For a banknote the box is the note itself and `turn` is how many degrees it is rotated about its centre.
+ */
 export function findPieces(img, w, h) {
   const on = mask(img, w, h);
   const D = distances(on, w, h);
@@ -116,8 +144,13 @@ export function findPieces(img, w, h) {
     const aspect = Math.max(bw, bh) / Math.min(bw, bh);
     if (circle < 1.32 && aspect < 1.3) {
       found.push({ x0, y0, bw, bh, round: true });
+      continue;
+    }
+    const t = tightRect(cells, on, w, h);
+    if (t.fill > 0.87 && t.aspect > 1.35 && t.aspect < 3.4) {
+      found.push({ x0: t.cx - t.rw / 2, y0: t.cy - t.rh / 2, bw: t.rw, bh: t.rh, round: false, bill: true, turn: t.deg });
     } else if (fill > 0.82 && aspect < 3.2) {
-      found.push({ x0, y0, bw, bh, round: false }); // a note, square to the camera
+      found.push({ x0, y0, bw, bh, round: false });
     } else {
       // Touching coins: take the deepest point, claim its circle, repeat.
       const left = cells.filter((i) => D[i] >= minR).sort((a, b) => D[b] - D[a]);
@@ -131,7 +164,7 @@ export function findPieces(img, w, h) {
     }
   }
   const list = found
-    .map((f) => ({ x: f.x0 / w, y: f.y0 / h, w: f.bw / w, h: f.bh / h, round: f.round }))
+    .map((f) => ({ x: f.x0 / w, y: f.y0 / h, w: f.bw / w, h: f.bh / h, round: f.round, bill: !!f.bill, turn: f.turn || 0 }))
     .filter((f) => f.w < 0.97 || f.h < 0.97);
   const row = median(list.map((f) => f.h)) || 1;
   const mid = (f) => f.y + f.h / 2;
@@ -178,8 +211,8 @@ export function lightingAdvice(m) {
 }
 
 /** Cut one piece out of the full-size frame as a JPEG. */
-export function crop(source, sw, sh, box, max = 900) {
-  const pad = box.round ? 0.07 : 0.03;
+export function crop(source, sw, sh, box, max = box.bill ? 1400 : 900) {
+  const pad = box.round ? 0.07 : box.bill ? 0.012 : 0.03;
   let w = box.w * sw * (1 + pad * 2);
   let h = box.h * sh * (1 + pad * 2);
   if (box.round) w = h = Math.max(w, h);
@@ -191,7 +224,12 @@ export function crop(source, sw, sh, box, max = 900) {
   c.height = Math.max(1, Math.round(h * k));
   const x = c.getContext("2d");
   x.imageSmoothingQuality = "high";
-  x.drawImage(source, cx - w / 2, cy - h / 2, w, h, 0, 0, c.width, c.height);
+  if (box.turn) { // set a crooked note straight
+    x.translate(c.width / 2, c.height / 2);
+    x.rotate((-box.turn * Math.PI) / 180);
+    x.scale(k, k);
+    x.drawImage(source, -cx, -cy);
+  } else x.drawImage(source, cx - w / 2, cy - h / 2, w, h, 0, 0, c.width, c.height);
   return c.toDataURL("image/jpeg", 0.88);
 }
 

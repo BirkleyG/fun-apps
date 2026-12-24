@@ -24,7 +24,7 @@ void main(){
 export const FRAG = `${HEAD}
 in vec2 vLL; in vec3 vN;
 uniform sampler2D uGeo, uField, uPaintA, uPaintB, uGlowA, uGlowB;
-uniform float uMorph, uTime, uBright, uPxRad;
+uniform float uMorph, uTime, uBright, uPxRad, uPast;
 uniform int uCount;
 uniform vec4 uImpact[${MAX_IMPACTS}];  // unit vector, radius
 uniform vec2 uProg[${MAX_IMPACTS}];    // progress, wetness
@@ -90,7 +90,7 @@ void main(){
   float L = clamp(glow.a,0.,1.);
 
   float strokes = fbm(vec3(P.xy*30.0, P.z*95.0));       // brush drag
-  float pool = smoothstep(.02,.42,field.g);              // pigment settles at the edges
+  float pool = smoothstep(.02,.42,field.g)*mix(1.,.22,uPast);              // pigment settles at the edges
   vec3 p = pig*(.74+.52*mott)*(.86+.28*strokes);
   p = mix(p, pig*pig*.95, pool*.62);
   float body = clamp(mix(.62,1.0,smoothstep(.2,.7,L)) + (mott-.5)*(1.0-L)*.9, .3, 1.0);
@@ -103,13 +103,8 @@ void main(){
   vec3 Ld = normalize(vec3(-.45,.62,.78));
   float spec = pow(max(dot(reflect(-Ld,bump),vec3(0,0,1)),0.), 26.0);
 
-  // gold leaf on the most collected countries
-  float leaf = smoothstep(.86,.98,L)*smoothstep(.50,.56,fbm(P*58.0)+pool*.10);
-  float twk = .75+.5*noise(P*160.0+vec3(uTime*.25));
-  col = mix(col, vec3(1.0,.76,.30)*(.72+.7*strokes)*twk, leaf*.85);
-
   vec3 landCol = mix(bare, col, a);
-  float ink = geo.g*land;
+  float ink = geo.g*land*mix(1.,.3,uPast);        // in the past, today's borders fade back
   landCol = mix(landCol, mix(vec3(.30,.33,.30), pig*.18, a), ink*mix(.55,.8,a));
 
   float diff = max(dot(N,Ld),0.);

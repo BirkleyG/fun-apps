@@ -1,41 +1,48 @@
-import { useMemo, useState } from "react";
-import { Face, Icon, IssuerName, Seg, Tile } from "../components/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Face, Icon, Seg, Tile } from "../components/ui";
 import { BY_ID, flag } from "../data/countries";
-import { LEVELS, levelOf, range, showYear, yearNumber } from "../lib/pieces";
-import { HISTORICAL } from "../data/historical";
+import { HIST_BY_ID } from "../data/historical";
+import { historyOf } from "../lib/history";
+import { issuerKey, range, showYear, yearNumber } from "../lib/pieces";
 
-export default function Country({ id, pieces, onClose, onOpen, onScan, showValue }) {
+/** A country, or a state that is gone. The strip at the top steps through everything the land has been. */
+export default function Country({ place, onPlace, pieces, onClose, onOpen, onScan, showValue }) {
   const [view, setView] = useState("grid");
-  const c = BY_ID.get(id);
-  const mine = useMemo(() => pieces.filter((p) => p.issuer?.ids.includes(id)), [pieces, id]);
-  const own = mine.filter((p) => p.issuer.type === "country");
-  const past = mine.filter((p) => p.issuer.type === "historical");
+  const [type, id] = place.split(":");
+  const h = type === "historical" ? HIST_BY_ID.get(id) : null;
+  const c = h ? null : BY_ID.get(Number(id));
+  // Keep the strip on the land it was opened from while stepping through its past.
+  const land = useRef(h ? h.home : Number(id));
+  if (h ? !h.applies.includes(land.current) : land.current !== Number(id)) land.current = h ? h.home : Number(id);
+  const now = BY_ID.get(land.current);
+  const ages = useMemo(() => historyOf(land.current), [land.current]);
+  const count = (key) => pieces.filter((p) => issuerKey(p.issuer) === key).length;
+  const name = h?.name || c?.name || "Unmapped territory";
+
+  const mine = useMemo(() => pieces.filter((p) => issuerKey(p.issuer) === place), [pieces, place]);
   const dated = mine.filter((p) => yearNumber(p.year) !== null).sort((a, b) => yearNumber(a.year) - yearNumber(b.year));
   const valued = mine.filter((p) => p.value);
-  const next = LEVELS.find((l) => l.from > mine.length);
-  const were = HISTORICAL.filter((h) => h.applies.includes(id) && !past.some((p) => p.issuer.id === h.id));
+  const older = h ? [] : ages.filter((a) => count(`historical:${a.id}`));
 
-  const group = (list) =>
-    view === "grid"
-      ? <div className="grid">{list.map((p) => <Tile key={p.key} piece={p} onOpen={onOpen} />)}</div>
-      : (
-        <ul className="rows">
-          {list.map((p) => (
-            <li key={p.key}><button onClick={() => onOpen(p)}><Face piece={p} /><b>{p.name}</b><small>{showYear(p)}</small></button></li>
-          ))}
-        </ul>
-      );
+  const strip = useRef(null);
+  useEffect(() => { strip.current?.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest", inline: "center" }); }, [place]);
 
   return (
-    <section className="country" aria-label={c?.name}>
+    <section className="country" aria-label={name}>
       <button className="icon float" onClick={onClose} aria-label="Back to the map"><Icon name="back" /></button>
       <div className="country-panel">
+        {ages.length > 0 && now && (
+          <div className="ages" ref={strip} role="group" aria-label={`History of ${now.name}`}>
+            {[{ key: `country:${now.id}`, name: now.name, years: "Today" }, ...ages.map((a) => ({ key: `historical:${a.id}`, name: a.name, years: a.years }))].map((a) => (
+              <button key={a.key} aria-pressed={a.key === place} className={count(a.key) ? "got" : ""} onClick={() => onPlace(a.key)}><b>{a.name}</b><span>{a.years}</span></button>
+            ))}
+          </div>
+        )}
         <header>
-          <h2>{c && <span className="flag">{flag(c)}</span>}{c?.name || "Unmapped territory"}</h2>
+          <h2>{c && <span className="flag">{flag(c)}</span>}{name}</h2>
           <p>
-            {mine.length === 0 ? "Nothing from here yet." : (
-              <><b>{mine.length}</b> {mine.length === 1 ? "piece" : "pieces"}, {LEVELS[levelOf(mine.length) - 1].look}{next ? `. ${next.from - mine.length} more for ${next.look}.` : "."}</>
-            )}
+            {h && <>{h.years}. </>}
+            {mine.length ? <><b>{mine.length}</b> {mine.length === 1 ? "piece" : "pieces"} in the collection.</> : older.length ? `Nothing modern yet, only ${older.map((a) => a.name).join(" and ")}.` : "Not in the collection yet."}
           </p>
         </header>
         {mine.length > 0 && (
@@ -46,13 +53,20 @@ export default function Country({ id, pieces, onClose, onOpen, onScan, showValue
           </dl>
         )}
         {mine.length > 3 && <Seg label="Layout" value={view} onChange={setView} options={[["grid", "Grid"], ["list", "List"]]} />}
-        {own.length > 0 && group(own)}
-        {[...new Set(past.map((p) => p.issuer.id))].map((h) => {
-          const list = past.filter((p) => p.issuer.id === h);
-          return <div key={h} className="era"><h3><IssuerName issuer={list[0].issuer} years /></h3>{group(list)}</div>;
-        })}
-        {were.length > 0 && <p className="hint">Also look for {were.map((h) => `${h.name} (${h.years})`).join(", ")}.</p>}
-        <button className="act ghost" onClick={onScan}><Icon name="scan" />Scan something from {c?.name || "here"}</button>
+        {mine.length > 0 && (view === "grid"
+          ? <div className="grid">{mine.map((p) => <Tile key={p.key} piece={p} onOpen={onOpen} />)}</div>
+          : (
+            <ul className="rows">
+              {mine.map((p) => <li key={p.key}><button onClick={() => onOpen(p)}><Face piece={p} /><b>{p.name}</b><small>{showYear(p)}</small></button></li>)}
+            </ul>
+          ))}
+        {h && h.applies.length > 1 && (
+          <div className="now">
+            <h3>The same land today</h3>
+            <div>{h.applies.map((i) => BY_ID.get(i)).filter(Boolean).map((k) => <button key={k.id} className={count(`country:${k.id}`) ? "got" : ""} onClick={() => onPlace(`country:${k.id}`)}>{flag(k)} {k.name}</button>)}</div>
+          </div>
+        )}
+        <button className="act ghost" onClick={onScan}><Icon name="scan" />Scan something from {name}</button>
       </div>
     </section>
   );

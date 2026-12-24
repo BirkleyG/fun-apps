@@ -122,19 +122,26 @@ export function sampleTray(specs, side, W = 1200, H = 1600) {
   x.fillStyle = "#1d2a30"; x.fillRect(0, 0, W, H);
   const rand = rng(specs.length * 97 + 5);
   for (let i = 0; i < 9000; i += 1) { x.fillStyle = `rgba(${rand() > 0.5 ? "255,255,255" : "0,0,0"},.035)`; x.fillRect(rand() * W, rand() * H, 2, 2); }
-  const cols = specs.length > 1 ? 4 : 1;
-  const rows = Math.ceil(specs.length / cols);
-  specs.forEach((s, i) => {
-    const gw = (W * 0.9) / cols;
-    const gh = (H * 0.9) / rows;
-    const size = specs.length > 1 ? Math.min(gw, gh) * (0.66 + ((i * 7) % 5) * 0.055) : W * 0.62;
+  const many = specs.length > 1;
+  // Four coins to a row; a banknote takes two places.
+  const rows = [];
+  specs.forEach((s) => {
+    const span = many && s.kind !== "bill" ? 1 : 2;
+    if (!rows.length || rows.at(-1).used + span > 4) rows.push({ used: 0, list: [] });
+    rows.at(-1).list.push([s, rows.at(-1).used + span / 2, span]);
+    rows.at(-1).used += span;
+  });
+  const cell = (W * 0.9) / 4;
+  rows.forEach(({ list }, j) => list.forEach(([s, at, span], i) => {
+    const bill = s.kind === "bill";
+    const size = !many ? W * (bill ? 0.8 : 0.62) : bill ? cell * 1.72 : cell * (0.66 + (((j * 4 + i) * 7) % 5) * 0.055);
     const img = drawPiece(s, side, Math.round(size));
     x.save();
-    x.translate(W * 0.05 + gw * ((i % cols) + 0.5) + (rand() - 0.5) * 24, H * 0.05 + gh * (Math.floor(i / cols) + 0.5) + (rand() - 0.5) * 24);
-    if (s.kind !== "bill") x.rotate((rand() - 0.5) * 0.5);
+    x.translate(many ? W * 0.05 + cell * at + (rand() - 0.5) * 24 * (2 - span) : W / 2, H * 0.05 + ((H * 0.9) / rows.length) * (j + 0.5) + (rand() - 0.5) * 24);
+    x.rotate(bill ? (i ? 0.1 : -0.13) : (rand() - 0.5) * 0.5);
     x.shadowColor = "rgba(0,0,0,.45)"; x.shadowBlur = 10; x.shadowOffsetY = 5;
     x.drawImage(img, -img.width / 2, -img.height / 2);
     x.restore();
-  });
+  }));
   return c;
 }

@@ -55,6 +55,7 @@ const PIECES = [
   S("AR", "50 Centavos", "1994", "brass", { d: 25.2, g: 5.8, v: [0.05, 0.5] }),
   S("PE", "1 Sol", "1971", "brass", { d: 21, g: 3.3, v: [0.2, 1], blurb: "The sol de oro, which inflation retired in 1985." }),
   S("CL", "100 Pesos", "1984", "bronze", { d: 27, g: 9.2, v: [0.1, 0.5] }),
+  S("hist:czechoslovakia", "100 Korun", "1961", "", { kind: "bill", v: [1, 6] }),
   S("EG", "10 Pounds", "2005", "", { kind: "bill", v: [0.5, 3] }),
   S("VN", "5000 Dong", "1991", "", { kind: "bill", v: [0.2, 1] }),
   ...["1967", "1971", "1977", "1983", "1988", "1996", "1998", "2008", "2012", "2015", "2016"].map((y, i) => S("GB", ["1 Penny", "2 Pence", "5 Pence", "1 Pound", "20 Pence", "50 Pence", "2 Pounds", "1 Penny", "10 Pence", "2 Pounds", "1 Pound"][i], y, i % 4 === 0 || i === 1 ? "bronze" : i % 4 === 3 ? "brass" : "nickel", { v: [0.05 + i * 0.1, 0.5 + i * 0.4] })),
@@ -100,22 +101,21 @@ const TRAY = [
   S("PH", "1 Peso", "1985", "nickel", { c: 0.91, v: [0.1, 1], d: 28.5, g: 9.5 }),
   S("TN", "1 Dinar", "1990", "nickel", { c: 0.62, v: [0.3, 2], doubt: "The date is worn. Check the last two digits.", circa: true, alt: [["1 Dinar", "TN", "1988", "Smaller date under the portrait"], ["1 Dinar", "DZ", "1987", "Algerian legend, star and crescent"]] }),
   S("JM", "1 Dollar", "1994", "nickel", { c: 0.95, v: [0.05, 0.5], d: 18.5, g: 2.9 }),
-  S("CO", "50 Pesos", "1990", "nickel", { c: 0.9, v: [0.1, 0.5] }),
   S("GH", "50 Pesewas", "1967", "nickel", { c: 0.71, v: [0.5, 3], doubt: "Two similar issues. Compare the size.", alt: [["50 Pesewas", "GH", "1979", "Brass rather than copper-nickel"], ["20 Pesewas", "GH", "1967", "Noticeably smaller"]] }),
   S("MN", "50 Möngö", "1970", "nickel", { c: 0.93, v: [0.5, 2] }),
-  S("LU", "1 Franc", "1978", "nickel", { c: 0.96, v: [0.1, 0.5], d: 21, g: 4 }),
   S("SA", "50 Halala", "1987", "nickel", { c: 0.55, v: [0.1, 1], doubt: "Date is in the Hijri calendar and partly worn.", circa: true, alt: [["50 Halala", "SA", "1980", "Hijri date 1400"], ["50 Fils", "KW", "1985", "Shows a dhow under sail"]] }),
-  S("NG", "1 Naira", "1991", "copper", { c: 0.92, v: [0.1, 1] }),
+  S("hist:soviet-union", "10 Rubles", "1961", "", { kind: "bill", c: 0.96, v: [0.5, 3], blurb: "Lenin in profile on the red ten of the 1961 reform. It stayed in use almost until the Soviet Union itself was gone." }),
+  S("hist:yugoslavia", "1000 Dinara", "1981", "", { kind: "bill", c: 0.93, v: [0.3, 2] }),
   S("FI", "5 Markkaa", "1993", "brass", { c: 0.97, v: [0.9, 2], d: 24.5, g: 5.5, blurb: "A Saimaa ringed seal, one of the rarest seals in the world, found only in one Finnish lake system." }),
 ];
-export const trayArt = () => TRAY.map(artFor);
-export const oneArt = () => artFor(TRAY[15]);
+export const trayArt = () => TRAY.slice(0, 14).map(artFor);
+export const oneArt = () => artFor(TRAY[14]);
 
 export const sampleGuess = (i) => {
   const p = TRAY[((i % TRAY.length) + TRAY.length) % TRAY.length];
   return {
     kind: p.kind || "coin", name: p.face, issuer_code: p.issuer.replace("hist:", ""), issuer_name: resolve(p.issuer).name,
-    year: p.year, year_is_approximate: !!p.circa, metal: METAL[p.metal], weight_g: p.g ?? null, diameter_mm: p.d ?? null,
+    year: p.year, year_is_approximate: !!p.circa, metal: p.kind === "bill" ? "Cotton paper" : METAL[p.metal], weight_g: p.g ?? null, diameter_mm: p.d ?? null,
     blurb: p.blurb || "", value_low_usd: p.v[0], value_high_usd: p.v[1], value_basis: "collector estimate", value_confidence: "low",
     confidence: p.c, doubt: p.doubt || "",
     alternatives: (p.alt || []).map(([name, code, year, reason]) => ({ name, issuer_code: code, issuer_name: BY_A2.get(code).name, year, reason })),

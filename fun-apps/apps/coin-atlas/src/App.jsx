@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onAuthStateChanged, signInWithPopup, signOut } from "firebase/auth";
 import { auth, configured, provider } from "./firebase";
@@ -5,7 +6,10 @@ import { Icon } from "./components/ui";
 import { sampleGuess } from "./data/sample";
 import Globe from "./globe/Globe";
 import { anotherFact, canAsk, cleanGuess, describe, identify } from "./lib/identify";
-import { formToItem, issuerFields, issuerFromKey, milestone, summary, territories, toPieces, uid } from "./lib/pieces";
+import { formToItem, issuerFields, issuerFromKey, milestone, pastHeld, summary, territories, toPieces, uid } from "./lib/pieces";
+import { MOMENTS, START, momentFor, statesAt } from "./lib/history";
+import { HIST_BY_ID } from "./data/historical";
+import { PIGMENTS } from "./globe/world";
 import { setPrefs, usePrefs } from "./lib/prefs";
 import { cloudStore, sampleStore } from "./lib/store";
 import Cabinet from "./screens/Cabinet";
@@ -85,7 +89,10 @@ function Atlas({ store, checking, onSample, onLeave }) {
   const prefs = usePrefs();
   const [data, setData] = useState({ entries: [], people: [], loaded: false, error: null });
   const [screen, setScreen] = useState("home"); // home | cabinet | stats | review | camera | settings
-  const [country, setCountry] = useState(null);
+  const [country, setCountry] = useState(null); // "country:276" or "historical:yugoslavia"
+  const [past, setPast] = useState(false); // which map: today, or a moment in history
+  const [moment, setMoment] = useState(START);
+  const [filing, setFiling] = useState(null); // while reviewing, the moment the last piece belongs to
   const [open, setOpen] = useState(null);
   const [shoot, setShoot] = useState({}); // what the camera is for
   const [incoming, setIncoming] = useState(0);
@@ -109,6 +116,16 @@ function Atlas({ store, checking, onSample, onLeave }) {
   }, [data.entries]);
   const sum = useMemo(() => summary(pieces), [pieces]);
   const lit = useMemo(() => (pieces.length ? territories(pieces) : NOTHING), [pieces]);
+  const held = useMemo(() => pastHeld(pieces), [pieces]);
+  const [type, stateId] = (screen === "home" && country ? country : "").split(":");
+  const then = screen === "review" ? filing : type === "historical" ? momentFor(stateId, moment) : type === "country" ? null : past ? moment : null;
+  const map = useMemo(() => {
+    if (then === null) return { lit, regions: [...held.keys()].filter((id) => HIST_BY_ID.has(id)).map((id) => ({ id, held: true })), past: false, key: "today" };
+    const regions = statesAt(then).map((h) => ({ id: h.id, held: held.has(h.id) }));
+    const paint = new Map();
+    statesAt(then).filter((h) => held.has(h.id) && !h.part).forEach((h) => h.applies.forEach((id) => paint.set(id, { hex: PIGMENTS[h.paint].hex })));
+    return { lit: paint, regions, past: true, key: MOMENTS[then] };
+  }, [then, lit, held]);
   const now = useRef({});
   now.current = { pieces, sum, prefs, queue };
   const item = open && pieces.find((p) => p.key === open);
@@ -172,6 +189,7 @@ function Atlas({ store, checking, onSample, onLeave }) {
     try { photo = await store.photo(entryId, shot.data, side); } catch { photo = { url: await shrink(shot.data), side }; }
     return { ...photo, round: shot.round };
   };
+  const kindOf = (s) => (s.front?.bill || s.back?.bill ? "bill" : "coin");
   const intake = async (shots) => {
     const job = shoot;
     setShoot({});
@@ -187,12 +205,12 @@ function Atlas({ store, checking, onSample, onLeave }) {
           await store.put({ ...p.entry, items: p.entry.items.map((i) => (i === it ? { ...i, photos: [...kept, shot] } : i)) });
         } else {
           const photos = (await Promise.all([save(p.entryId, shots[0].front, "front"), save(p.entryId, shots[0].back, "back")])).filter(Boolean);
-          await store.put({ ...p.entry, guess: null, agent: prefs.agent === "inbox" ? { status: "waiting" } : null, items: [{ ...it, photos }] });
+          await store.put({ ...p.entry, guess: null, agent: prefs.agent === "inbox" ? { status: "waiting" } : null, items: [{ ...it, type: kindOf(shots[0]), photos }] });
         }
       } catch { say("The photo was not saved. Check the connection and try again."); }
       return;
     }
-    setFiled(0);
+    setFiled(0); setFiling(null);
     setScreen("review");
     setIncoming((n) => n + shots.length);
     const single = shots.length === 1;
@@ -210,8 +228,8 @@ function Atlas({ store, checking, onSample, onLeave }) {
             id, status: "review", date: new Date(Date.now() + i).toISOString(),
             contributorId: store.me.id, contributorName: store.me.name, contributor: store.me.name,
             ...issuerFields(null), photos: [], guess: null, agent: prefs.agent === "inbox" ? { status: "waiting" } : null,
-            items: [{ id: "a", type: "coin", denomination: "", year: "", notes: "", photos }],
-            ...(store.sample ? { sampleIndex: single ? 15 : base + i } : {}),
+            items: [{ id: "a", type: kindOf(s), denomination: "", year: "", notes: "", photos }],
+            ...(store.sample ? { sampleIndex: single ? 14 : (base + i) % 14 } : {}),
           });
         } catch { lost += 1; }
         setIncoming((n) => n - 1);
@@ -231,7 +249,10 @@ function Atlas({ store, checking, onSample, onLeave }) {
     };
     const before = now.current.sum;
     const after = summary([...now.current.pieces, { issuer, value: null }]);
-    const landed = globe.current?.deposit({ ids: issuer.ids, home: issuer.home, from });
+    // A coin from a vanished state lands on the map of its own time.
+    const era = issuer.type === "historical" && HIST_BY_ID.has(issuer.id) ? momentFor(issuer.id) : null;
+    flushSync(() => setFiling(era));
+    const landed = globe.current?.deposit({ ids: issuer.ids, home: issuer.home, from, region: era === null ? null : issuer.id });
     setFiled((n) => n + 1);
     const won = milestone(before, after, issuer);
     if (won) landed?.then(() => setTimeout(() => setHonour({ ...won, id: uid() }), 500));
@@ -240,7 +261,8 @@ function Atlas({ store, checking, onSample, onLeave }) {
 
   const fileAll = async (list) => {
     const gap = Math.min(650, 9000 / list.length);
-    for (const p of list) {
+    const turn = (p) => { const i = issuerFromKey(formFor(p).issuer); return i?.type === "historical" ? 1 + momentFor(i.id) : 0; };
+    for (const p of [...list].sort((a, b) => turn(a) - turn(b))) {
       file(p, formFor(p), { x: window.innerWidth / 2, y: window.innerHeight * 0.55 });
       await wait(gap);
     }
@@ -249,7 +271,7 @@ function Atlas({ store, checking, onSample, onLeave }) {
   /* ---------- moving around ---------- */
   const goHome = useCallback(() => { setScreen("home"); setCountry(null); setOpen(null); globe.current?.reset(); }, []);
   const scan = (job = {}) => { setShoot({ purpose: "new", back: screen, ...job }); setOpen(null); setScreen("camera"); };
-  const toCountry = (id) => { setOpen(null); setScreen("home"); setCountry(id); };
+  const toCountry = (key) => { setOpen(null); setScreen("home"); setCountry(typeof key === "number" ? `country:${key}` : key); };
 
   const place = !store ? "door" : screen === "review" ? "review" : country ? "country" : "home";
   const visible = !store || (!open && (screen === "home" || screen === "review"));
@@ -258,14 +280,14 @@ function Atlas({ store, checking, onSample, onLeave }) {
 
   return (
     <div className={`app at-${place}`}>
-      <Globe ref={globe} lit={lit} layout={LAYOUTS[place]} flat={!!store && prefs.flat && screen === "home"} selected={screen === "home" ? country : null}
+      <Globe ref={globe} map={map} layout={LAYOUTS[place]} flat={!!store && prefs.flat && screen === "home"} selected={screen === "home" ? country : null}
         visible={visible} interactive={!!store && screen === "home"} onPick={pick} />
       {!store && <Door checking={checking} onSample={onSample} />}
       {store && screen === "home" && !country && !open && (data.loaded
-        ? <Home sum={sum} flat={prefs.flat} onFlat={() => setPrefs({ flat: !prefs.flat })} showValue={prefs.showValue} sample={store.sample} queue={queue.length}
-            onSettings={() => setScreen("settings")} onScan={() => scan()} onReview={() => { setFiled(0); setScreen("review"); }} onSignIn={onLeave} />
+        ? <Home sum={sum} past={past} onPast={setPast} moment={moment} onMoment={setMoment} held={held} flat={prefs.flat} onFlat={() => setPrefs({ flat: !prefs.flat })} showValue={prefs.showValue} sample={store.sample} queue={queue.length}
+            onSettings={() => setScreen("settings")} onScan={() => scan()} onReview={() => { setFiled(0); setFiling(null); setScreen("review"); }} onSignIn={onLeave} />
         : <p className="opening">Opening the cabinet</p>)}
-      {store && screen === "home" && country && !open && <Country id={country} pieces={pieces} showValue={prefs.showValue} onClose={goHome} onOpen={(p) => setOpen(p.key)} onScan={() => scan()} />}
+      {store && screen === "home" && country && !open && <Country place={country} onPlace={setCountry} pieces={pieces} showValue={prefs.showValue} onClose={goHome} onOpen={(p) => setOpen(p.key)} onScan={() => scan()} />}
       {screen === "cabinet" && !open && <Cabinet pieces={pieces} people={data.people} onOpen={(p) => setOpen(p.key)} onScan={() => scan()} />}
       {screen === "stats" && !open && <Stats pieces={pieces} showValue={prefs.showValue} onOpen={(p) => setOpen(p.key)} onCountry={toCountry} />}
       {screen === "settings" && <Settings sample={store.sample} me={store.me} pieces={pieces} onClose={goHome} onSignOut={onLeave} />}
@@ -282,7 +304,7 @@ function Atlas({ store, checking, onSample, onLeave }) {
         <nav className="tabs">
           {[["home", "atlas", "Atlas"], ["cabinet", "cabinet", "Cabinet"]].map(([k, i, l]) => <button key={k} aria-current={screen === k ? "page" : undefined} onClick={() => (k === "home" ? goHome() : setScreen(k))}><Icon name={i} />{l}</button>)}
           <button className="scan" onClick={() => scan()}><Icon name="scan" size={30} />Scan</button>
-          <button onClick={() => { setFiled(0); setScreen("review"); }}><Icon name="review" />Review{queue.length > 0 && <b>{queue.length}</b>}</button>
+          <button onClick={() => { setFiled(0); setFiling(null); setScreen("review"); }}><Icon name="review" />Review{queue.length > 0 && <b>{queue.length}</b>}</button>
           <button aria-current={screen === "stats" ? "page" : undefined} onClick={() => setScreen("stats")}><Icon name="stats" />Stats</button>
         </nav>
       )}

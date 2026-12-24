@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Face, Icon, IssuerName, PieceForm, Value } from "../components/ui";
 import { formToItem, issuerFields, issuerFromKey, showYear, toForm } from "../lib/pieces";
+import { HIST_BY_ID } from "../data/historical";
 
 const EDGE = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
 
@@ -115,7 +116,7 @@ export default function Item({ piece, people, store, onClose, onCountry, onAddSi
       </header>
       <Turntable piece={piece} onAdd={onAddSide} />
       <article className="label">
-        <button className="label-issuer" onClick={() => piece.issuer && onCountry(piece.issuer.home)}><IssuerName issuer={piece.issuer} years /></button>
+        <button className="label-issuer" onClick={() => piece.issuer && onCountry(HIST_BY_ID.has(piece.issuer.id) ? issuerKey(piece.issuer) : piece.issuer.home)}><IssuerName issuer={piece.issuer} years /></button>
         <h2>{piece.name || "Untitled"}</h2>
         <p className="label-year">{showYear(piece)}</p>
         {piece.blurb && <p className="blurb">{piece.blurb}</p>}

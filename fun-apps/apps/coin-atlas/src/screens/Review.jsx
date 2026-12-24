@@ -19,8 +19,8 @@ function Card({ p, form, onPick, showValue, waiting, onAsk, canAsk }) {
   const high = Number(form.high);
   return (
     <>
-      <div className={`duo ${p.kind}`}>
-        <Face piece={p} side="front" /><Face piece={p} side="back" />
+      <div className={`duo ${form.kind}`}>
+        <Face piece={{ ...p, kind: form.kind }} side="front" /><Face piece={{ ...p, kind: form.kind }} side="back" />
         {waiting && <i className="sweep" />}
       </div>
       <div className="slip">

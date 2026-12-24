@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { GlobeEngine } from "./engine";
 
 /** Keeps one globe alive behind every screen; the app moves and resizes it instead of remounting. */
-const Globe = forwardRef(function Globe({ lit, layout, flat, selected, visible, interactive, onPick }, ref) {
+const Globe = forwardRef(function Globe({ map, layout, flat, selected, visible, interactive, onPick }, ref) {
   const box = useRef(null);
   const gl = useRef(null);
   const fx = useRef(null);
@@ -29,7 +29,7 @@ const Globe = forwardRef(function Globe({ lit, layout, flat, selected, visible, 
     return () => { ro.disconnect(); e.destroy(); };
   }, []);
 
-  useEffect(() => { eng.current.setLit(lit); }, [lit]);
+  useEffect(() => { eng.current.setMap(map); }, [map]);
   useEffect(() => { if (eng.current.w) eng.current.setLayout(layout(eng.current.w, eng.current.h)); }, [layout]);
   useEffect(() => {
     const e = eng.current;
@@ -43,7 +43,7 @@ const Globe = forwardRef(function Globe({ lit, layout, flat, selected, visible, 
   useEffect(() => {
     const e = eng.current;
     e.select(selected);
-    if (selected) e.focus(selected, 0.9);
+    if (selected) e.focus(Number(selected.split(":")[1]), 0.9);
   }, [selected]);
 
   useImperativeHandle(ref, () => ({

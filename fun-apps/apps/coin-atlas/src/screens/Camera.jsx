@@ -125,7 +125,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
       return;
     }
     const box = main(found) || { x: 0.04, y: 0.04, w: 0.92, h: 0.92, round: false };
-    const shot = { data: crop(c, c.width, c.height, box), round: !!box.round };
+    const shot = { data: crop(c, c.width, c.height, box), round: !!box.round, bill: !!box.bill };
     if (purpose === "side") onDone([{ front: shot, back: null }]);
     else if (at === "front") { setFront(shot); setPhase("back"); live.current.armed = false; }
     else onDone([{ front: first, back: shot }]);
@@ -149,7 +149,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
       const light = lightingAdvice(m);
       if (m.move > 7) live.current.armed = true;
       if (st.tray) {
-        setTip(light || (found.length > MAX_TRAY ? "Too many to read the dates. Split the tray." : null));
+        setTip(light || (found.length > MAX_TRAY ? "Too many to read clearly. Split the tray." : null));
         return;
       }
       if (st.phase === "front" && live.current.armed === undefined) live.current.armed = true;
@@ -188,7 +188,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
         onDone([shots[0], shots[1]].reduce((o, c, i) => {
           const { img, w, h } = look(c);
           const box = main(findPieces(img, w, h)) || { x: 0, y: 0, w: 1, h: 1, round: false };
-          o[0][i ? "back" : "front"] = { data: crop(c, c.width, c.height, box), round: !!box.round };
+          o[0][i ? "back" : "front"] = { data: crop(c, c.width, c.height, box), round: !!box.round, bill: !!box.bill };
           return o;
         }, [{}]));
       } else take(shots[0]);
@@ -198,7 +198,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
   /* ---- tray: accept a side, pair the two ---- */
   const accept = () => {
     const keep = still.boxes.filter((_, i) => !still.off.has(i));
-    const cut = keep.map((b) => ({ data: crop(still.canvas, still.canvas.width, still.canvas.height, b), round: b.round }));
+    const cut = keep.map((b) => ({ data: crop(still.canvas, still.canvas.width, still.canvas.height, b), round: b.round, bill: b.bill }));
     if (phase === "front") {
       setFront({ boxes: keep, cut });
       setPhase("back");
@@ -222,7 +222,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
 
   const skipBack = () => onDone(tray ? front.cut.map((f) => ({ front: f, back: null })) : [{ front, back: null }]);
   const n = still ? still.boxes.length - still.off.size : boxes.length;
-  const ask = purpose === "side" ? hint || "Photograph the missing side" : phase === "front" ? (tray ? "Spread 15 to 25 coins on a plain background" : hint || "Front side first") : tray ? "Turn each coin over where it sits" : "Now the reverse";
+  const ask = purpose === "side" ? hint || "Photograph the missing side" : phase === "front" ? (tray ? "Up to 25 coins, or about 8 notes, on a plain surface" : hint || "Front side first") : tray ? "Turn each one over where it sits" : "Now the reverse";
 
   if (pairs) {
     const both = pairs.filter((p) => p.front && p.back).length;
@@ -257,7 +257,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
             <img src={still.url} alt="Captured tray" />
             {still.boxes.map((b, i) => (
               <button key={i} className={`mark ${b.round ? "round" : ""} ${still.off.has(i) ? "off" : ""}`} style={{ ...place(b), animationDelay: `${i * 28}ms` }}
-                onClick={() => { const off = new Set(still.off); if (!off.delete(i)) off.add(i); setStill({ ...still, off }); }} aria-label={`Coin ${i + 1}, ${still.off.has(i) ? "left out" : "kept"}`}><b>{i + 1}</b></button>
+                onClick={() => { const off = new Set(still.off); if (!off.delete(i)) off.add(i); setStill({ ...still, off }); }} aria-label={`Piece ${i + 1}, ${still.off.has(i) ? "left out" : "kept"}`}><b>{i + 1}</b></button>
             ))}
           </div></div>
         )}
@@ -266,7 +266,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
       </div>
       <header className="camera-top">
         <button className="icon" onClick={onClose} aria-label="Close the camera"><Icon name="close" /></button>
-        <p aria-live="polite">{still ? (n ? "Tap any outline to leave it out" : "No coins found. Try a plainer background.") : tip || ask}</p>
+        <p aria-live="polite">{still ? (n ? "Tap any outline to leave it out" : "Nothing found. Try a plainer background.") : tip || ask}</p>
         {torch ? <button className="icon" aria-pressed={torch.on} onClick={() => { torch.set(!torch.on).catch(() => undefined); setTorch({ ...torch, on: !torch.on }); }} aria-label="Torch"><Icon name="torch" /></button> : <span className="icon" />}
       </header>
       <footer className="camera-foot">
@@ -277,7 +277,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
           </div>
         ) : (
           <>
-            <p className="camera-ask">{tray ? <><b className="count">{n}</b> {n === 1 ? "coin" : "coins"} in view</> : ask}{phase === "back" && <button className="text" onClick={skipBack}>Skip the reverse</button>}</p>
+            <p className="camera-ask">{tray ? <><b className="count">{n}</b> {n === 1 ? "piece" : "pieces"} in view</> : ask}{phase === "back" && <button className="text" onClick={skipBack}>Skip the reverse</button>}</p>
             <div className="shutter-row">
               <button className="icon big" onClick={() => file.current.click()} aria-label="Choose photos"><Icon name="image" /></button>
               <button className="shutter" onClick={shoot} aria-label="Take the photo" disabled={!!error && !sample}><i style={{ "--p": tray ? 0 : steady }} /></button>
@@ -291,4 +291,4 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
     </section>
   );
 }
-const place = (b) => ({ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` });
+const place = (b) => ({ ...(b.turn ? { rotate: `${b.turn}deg` } : {}), left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` });

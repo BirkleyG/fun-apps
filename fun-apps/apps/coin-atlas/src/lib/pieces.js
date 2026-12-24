@@ -1,5 +1,5 @@
 import { BY_A2, BY_ID, CONTINENTS } from "../data/countries";
-import { HISTORICAL, HIST_BY_ID } from "../data/historical";
+import { HISTORICAL, HIST_BY_ID, SAME_AS } from "../data/historical";
 
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const text = (v) => (v === null || v === undefined ? "" : String(v).trim());
@@ -16,6 +16,7 @@ export function countryIssuer(id) {
   return c && { type: "country", id: c.id, name: c.name, continent: c.continent, home: c.id, ids: [c.id], a2: c.a2 };
 }
 export function historicalIssuer(id, name, applies) {
+  if (SAME_AS[id]) return historicalIssuer(SAME_AS[id]);
   const h = HIST_BY_ID.get(id);
   const ids = applies?.length ? applies.map(Number) : h?.applies || [];
   const home = h?.home && ids.includes(h.home) ? h.home : ids[0];
@@ -46,6 +47,7 @@ export function findIssuer(code, name) {
   for (const raw of [name, code]) {
     const q = plain(raw);
     if (!q) continue;
+    if (["ussr", "cccp"].includes(q)) return historicalIssuer("soviet-union");
     const h = HISTORICAL.find((x) => plain(x.name) === q || x.id === q.replace(/ /g, "-"));
     if (h) return historicalIssuer(h.id);
     if (ALIASES[q]) return countryIssuer(BY_A2.get(ALIASES[q]).id);
@@ -130,14 +132,6 @@ export function formToItem(form, item) {
 
 /* ---------- what the map and the counters show ---------- */
 
-export const LEVELS = [
-  { level: 1, from: 1, name: "Wash", look: "a first wash" },
-  { level: 2, from: 4, name: "Coat", look: "a full coat" },
-  { level: 3, from: 10, name: "Enamel", look: "deep enamel" },
-  { level: 4, from: 50, name: "Gilded", look: "gold leaf" },
-];
-export const levelOf = (n) => LEVELS.reduce((l, x) => (n >= x.from ? x.level : l), 0);
-
 export function territories(pieces) {
   const t = new Map();
   pieces.forEach((p) => {
@@ -150,10 +144,16 @@ export function territories(pieces) {
     });
   });
   t.forEach((s) => {
-    s.level = levelOf(s.count);
     s.historical = !s.modern;
   });
   return t;
+}
+
+/** Which historical states are in the collection: id → pieces. */
+export function pastHeld(pieces) {
+  const m = new Map();
+  pieces.forEach((p) => { if (p.issuer?.type === "historical") m.set(p.issuer.id, (m.get(p.issuer.id) || 0) + 1); });
+  return m;
 }
 
 export const yearNumber = (y) => {

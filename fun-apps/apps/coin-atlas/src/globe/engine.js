@@ -57,6 +57,8 @@ export class GlobeEngine {
     this.morph = 0;
     this.layout = { cx: 0, cy: 0, r: 100 };
     this.lit = new Map();
+    this.regions = []; // [{ id, held }] historical outlines to draw
+    this.past = 0;
     this.impacts = [];
     this.flights = [];
     this.drops = [];
@@ -230,32 +232,35 @@ export class GlobeEngine {
       l.fillStyle = "#000";
       l.fillRect(0, 0, GLOW_W, GLOW_H);
       l.setTransform(GLOW_W / TEX_W, 0, 0, GLOW_H / TEX_H, 0, 0);
-      this.lit.forEach((s, id) => {
-        const p = this.world.places.get(id);
-        if (p?.path) draw(p, s);
-      });
+      shapes.forEach(draw);
       return l.getImageData(0, 0, GLOW_W, GLOW_H).data;
     };
+    const shapes = [];
     this.lit.forEach((s, id) => {
       const p = this.world.places.get(id);
-      if (!p?.path) return;
-      x.fillStyle = p.pigment.hex;
-      x.fill(p.path);
-      if (s.historical) {
+      if (p?.path) shapes.push({ path: p.path, hex: s.hex || p.pigment.hex, hatch: s.historical });
+    });
+    this.regions.forEach((q) => {
+      const r = this.world.regions.get(q.id);
+      if (this.wasPast && q.held && r.path) shapes.push({ path: r.path, hex: r.hex });
+    });
+    shapes.forEach((s) => {
+      x.fillStyle = s.hex;
+      x.fill(s.path);
+      if (s.hatch) {
         x.fillStyle = this.hatch;
-        x.fill(p.path);
+        x.fill(s.path);
       }
     });
-    const level = read((p, s) => {
-      const v = Math.round(255 * [0, 0.25, 0.5, 0.75, 1][s.level]);
-      l.fillStyle = l.strokeStyle = `rgb(${v},${v},${v})`;
+    const level = read((p) => {
+      l.fillStyle = l.strokeStyle = "#757575";
       l.lineWidth = 9;
       l.stroke(p.path);
       l.fill(p.path);
     }).slice();
-    const lamp = read((p, s) => {
-      l.globalAlpha = [0, 0.4, 0.62, 0.85, 1][s.level];
-      l.fillStyle = p.pigment.hex;
+    const lamp = read((p) => {
+      l.globalAlpha = 0.45;
+      l.fillStyle = p.hex;
       l.fill(p.path);
       l.globalAlpha = 1;
     });
@@ -307,9 +312,23 @@ export class GlobeEngine {
     this.dirty = true;
   }
 
-  /** lit: Map(countryId → { level 1-4, historical }) */
-  setLit(lit) {
+  /**
+   * lit: Map(countryId → { historical, hex }), regions: [{ id, held }] for the outlines, past: which map this is,
+   * key: changes when the map itself changes (another year), so the new one can wash in.
+   */
+  setMap({ lit, regions, past, key }) {
+    const turned = this.mapKey !== undefined && this.mapKey !== key;
+    this.mapKey = key;
     this.lit = lit;
+    this.regions = regions;
+    this.wasPast = past;
+    if (turned && !this.intro) {
+      this.impacts = [];
+      this.paintInto("B");
+      if (this.calm) this.paintInto("A");
+      else this.addImpact(unit(this.view.lon, this.view.lat), 1.25, 1300);
+      return;
+    }
     if (this.intro) {
       if (!lit.size) return;
       this.intro = false;
@@ -332,8 +351,12 @@ export class GlobeEngine {
     this.lastTouch = performance.now();
   }
 
-  select(id) {
-    this.selected = id;
+  /** key: "country:276", "historical:yugoslavia" or null */
+  select(key) {
+    const [type, id] = (key || "").split(":");
+    const w = this.world;
+    this.region = type === "historical" ? w.regions.get(id) : null;
+    this.selected = type === "country" ? Number(id) : null;
     this.dirty = true;
   }
 
@@ -351,16 +374,20 @@ export class GlobeEngine {
   }
 
   focus(id, scale = 1) {
+    const r = this.region;
+    if (r) { this.flyTo(r.lon, r.lat, clamp(0.55 / r.R, 1, 6) * scale); return; }
     const p = this.world.places.get(id);
     if (p) this.flyTo(p.lon, p.lat, Math.max(1, this.zoomFor(id) * scale));
   }
 
   /** The payoff: a point of light flies from the screen to a country, bursts, and paint runs to its borders. */
-  deposit({ ids, home, from }) {
-    const p = this.world.places.get(home ?? ids[0]);
-    if (!p) return Promise.resolve();
+  deposit({ ids, home, from, region }) {
+    const place = this.world.places.get(home ?? ids[0]);
+    if (!place) return Promise.resolve();
+    const past = this.world.regions.get(region);
+    const p = past ? { lon: past.lon, lat: past.lat, mainR: place.mainR, fullR: past.R, pigment: past } : place;
     const c = unit(p.lon, p.lat);
-    const r = Math.min(
+    const r = past ? past.R : Math.min(
       1.3,
       Math.max(...ids.map((id) => {
         const q = this.world.places.get(id);
@@ -445,11 +472,15 @@ export class GlobeEngine {
       const d = Math.hypot(s.x - px, s.y - py);
       if (s.z > 0 && d < 20 && (!best || d < best.d)) best = { d, id: p.id };
     });
-    if (best) return best.id;
+    if (best) return this.keyFor(best.id);
     const ll = this.invert(px, py);
     if (!ll) return null;
+    if (this.wasPast) {
+      const cut = this.regions.map((q) => this.world.regions.get(q.id)).find((r) => r.shape && geoContains(r.shape, ll));
+      if (cut) return `historical:${cut.id}`;
+    }
     for (const p of this.world.places.values())
-      if (p.id > 0 && p.features.some((f) => geoContains(f, ll))) return p.id;
+      if (p.id > 0 && p.features.some((f) => geoContains(f, ll))) return this.keyFor(p.id);
     // A near miss on a small country beats nothing.
     this.world.places.forEach((p) => {
       if (p.id <= 0 || p.mainR > 0.05) return;
@@ -457,7 +488,13 @@ export class GlobeEngine {
       const d = Math.hypot(s.x - px, s.y - py);
       if (s.z > 0 && d < 16 && (!best || d < best.d)) best = { d, id: p.id };
     });
-    return best?.id ?? null;
+    return best ? this.keyFor(best.id) : null;
+  }
+
+  /** On a map of the past, a tap means the state that held the land then. */
+  keyFor(id) {
+    const r = this.wasPast && this.regions.map((q) => this.world.regions.get(q.id)).find((q) => !q.shape && q.ids.includes(id));
+    return r ? `historical:${r.id}` : `country:${id}`;
   }
 
   /* ---------- touch ---------- */
@@ -636,6 +673,11 @@ export class GlobeEngine {
       }
       busy = true;
     }
+    const want01 = this.wasPast ? 1 : 0;
+    if (this.past !== want01) {
+      this.past = this.calm ? want01 : clamp(this.past + Math.sign(want01 - this.past) * dt * 1.6, 0, 1);
+      busy = true;
+    }
     this.bright *= Math.exp(-dt * 1.6);
     if (this.bright < 0.01) this.bright = 0;
     if (running || this.bright || this.flights.length || this.drops.length || this.rings.length) busy = true;
@@ -694,6 +736,7 @@ export class GlobeEngine {
     gl.uniform1f(u.uMorph, this.morph);
     gl.uniform1f(u.uTime, (now / 1000) % 1000);
     gl.uniform1f(u.uBright, this.bright);
+    gl.uniform1f(u.uPast, this.past);
     gl.uniform1f(u.uPxRad, this.R * this.gd);
     const live = this.impacts.filter((i) => now >= i.t0);
     gl.uniform1i(u.uCount, live.length);
@@ -753,20 +796,33 @@ export class GlobeEngine {
       if (this.sharp > 0) {
         x.beginPath();
         path(this.world.borders);
-        x.strokeStyle = `rgba(6,12,12,${0.75 * this.sharp})`;
+        x.strokeStyle = `rgba(6,12,12,${0.75 * this.sharp * (1 - this.past * 0.65)})`;
         x.lineWidth = 1.1;
         x.stroke();
       }
-      if (this.selected) {
+      // Bold outlines, so a historical state reads as one thing. Coarse while the map moves, exact at rest.
+      const exact = this.sharp > 0;
+      x.lineJoin = "round";
+      [...this.regions].sort((a, b) => a.held - b.held).forEach((q) => {
+        const r = this.world.regions.get(q.id);
+        x.beginPath();
+        path(exact ? r.outline : r.coarse);
+        if (q.held) { x.strokeStyle = "rgba(20,13,5,.8)"; x.lineWidth = this.wasPast ? 5.4 : 4; x.stroke(); }
+        x.strokeStyle = q.held ? "#f6e3b4" : "rgba(196,190,168,.62)";
+        x.lineWidth = q.held ? (this.wasPast ? 2.8 : 1.9) : 1.3;
+        x.stroke();
+      });
+      if (this.selected || this.region) {
         const p = this.world.places.get(this.selected);
         x.beginPath();
+        if (this.region) path(exact ? this.region.outline : this.region.coarse);
         p?.features.forEach((f) => path(f));
         x.lineJoin = "round";
         x.strokeStyle = "rgba(255,181,46,.28)";
-        x.lineWidth = 6;
+        x.lineWidth = this.region ? 9 : 6;
         x.stroke();
         x.strokeStyle = ACCENT;
-        x.lineWidth = 1.6;
+        x.lineWidth = this.region ? 3.4 : 1.6;
         x.stroke();
       }
     }
@@ -777,7 +833,8 @@ export class GlobeEngine {
       const s = this.project(p.lon, p.lat);
       if (s.z < 0.12 || s.x < -20 || s.y < -20 || s.x > this.w + 20 || s.y > this.h + 20) return;
       const on = this.lit.get(p.id);
-      const q = on ? 3.4 + on.level * 0.9 : 2.4;
+      const q = on ? 5.2 : 2.4;
+      const hex = on?.hex || p.pigment.hex;
       const box = (k) => {
         x.beginPath();
         x.moveTo(s.x, s.y - k);
@@ -788,13 +845,13 @@ export class GlobeEngine {
       };
       if (on) {
         const g = x.createRadialGradient(s.x, s.y, 0, s.x, s.y, q * 3.6);
-        g.addColorStop(0, `${p.pigment.hex}cc`);
-        g.addColorStop(1, `${p.pigment.hex}00`);
+        g.addColorStop(0, `${hex}cc`);
+        g.addColorStop(1, `${hex}00`);
         x.fillStyle = g;
         x.fillRect(s.x - q * 4, s.y - q * 4, q * 8, q * 8);
       }
       box(q);
-      x.fillStyle = on ? p.pigment.hex : "rgba(12,20,20,.8)";
+      x.fillStyle = on ? hex : "rgba(12,20,20,.8)";
       x.fill();
       x.strokeStyle = on ? "rgba(255,236,196,.95)" : `rgba(${BONE},.4)`;
       x.lineWidth = 1;
@@ -869,7 +926,7 @@ export class GlobeEngine {
     this.world.places.forEach((p) => {
       x.beginPath();
       p.features.forEach((f) => path(f));
-      x.fillStyle = this.lit.has(p.id) ? p.pigment.hex : "#1c201e";
+      x.fillStyle = this.lit.has(p.id) ? this.lit.get(p.id).hex || p.pigment.hex : "#1c201e";
       x.fill();
     });
   }

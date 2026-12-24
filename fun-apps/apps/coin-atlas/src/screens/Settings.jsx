@@ -24,7 +24,7 @@ export default function Settings({ sample, me, onClose, onSignOut, pieces }) {
     <section className="page settings">
       <header className="bar"><button className="icon" onClick={onClose} aria-label="Back"><Icon name="back" /></button></header>
       <h1>Settings</h1>
-      <h2>Who identifies the coins</h2>
+      <h2>Who identifies the pieces</h2>
       <Seg label="Agent" value={prefs.agent} onChange={(agent) => setPrefs({ agent })} options={[["off", "Me"], ["claude", "Claude"], ["endpoint", "My agent"], ["inbox", "Queue"]]} />
       <p className="hint">{EXPLAIN[prefs.agent]}</p>
       {prefs.agent === "claude" && (
