@@ -130,7 +130,7 @@ python3 -m unittest discover -s agent
 
 ## Photos
 
-Photos are deleted from Storage when a piece is approved, discarded or retaken. The approved record is kept without them. Pieces approved before this change keep theirs, and so does a photo you add to an approved piece later.
+Photos stay with a piece once it is approved: they are what the cabinet shows. They are deleted from Storage only when a scan is discarded or retaken. Pieces approved while photos were briefly deleted on approval (24 and 25 December 2026) have none; open one to photograph it again.
 
 ## Trying it
 

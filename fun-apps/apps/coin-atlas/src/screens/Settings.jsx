@@ -46,7 +46,6 @@ export default function Settings({ sample, me, onClose, onSignOut, pieces }) {
       <Seg label="Show value" value={prefs.showValue ? "on" : "off"} onChange={(v) => setPrefs({ showValue: v === "on" })} options={[["on", "Show"], ["off", "Hide"]]} />
       <p className="hint">Values are ranges from general knowledge, not live prices.</p>
       <h2>The collection</h2>
-      <p className="hint">Photos are kept only until you approve a piece. The record stays.</p>
       <button className="act ghost" onClick={copy} disabled={!pieces.length}>Copy everything as a spreadsheet</button>
       {copied && <p className="hint" role="status">{copied}</p>}
       <p className="hint">{sample ? "Sample cabinet. Nothing you do here is kept." : `Signed in as ${me.name}.`}</p>

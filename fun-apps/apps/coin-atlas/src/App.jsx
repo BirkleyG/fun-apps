@@ -254,7 +254,7 @@ function Atlas({ store, checking, onSample, onLeave }) {
     const { status, guess, agent: _a, sampleIndex, ...entry } = p.entry;
     const next = {
       ...entry, ...issuerFields(issuer), ...(who ? { contributorId: who.id, contributorName: who.name, contributor: who.name } : {}),
-      items: entry.items.map((i) => (i.id === p.itemId ? { ...formToItem(form, i), ...(store.sample ? {} : { photos: [] }) } : i)),
+      items: entry.items.map((i) => (i.id === p.itemId ? formToItem(form, i) : i)),
     };
     const before = now.current.sum;
     const after = summary([...now.current.pieces, { issuer, value: null }]);
@@ -265,9 +265,7 @@ function Atlas({ store, checking, onSample, onLeave }) {
     setFiled((n) => n + 1);
     const won = milestone(before, after, issuer);
     if (won) landed?.then(() => setTimeout(() => setHonour({ ...won, id: uid() }), 500));
-    try { await store.put(next); } catch { setFiled((n) => n - 1); say(`${form.name} was not saved. It is still in the queue.`); return; }
-    // The photos were only for identifying and checking it. They go once the record is safely saved.
-    store.forget(p.entry.items.find((i) => i.id === p.itemId)?.photos || []).catch(() => say(`${form.name} is saved, but its photos could not be deleted.`));
+    try { await store.put(next); } catch { setFiled((n) => n - 1); say(`${form.name} was not saved. It is still in the queue.`); }
   }, [data.people, store, say]);
 
   const fileAll = async (list) => {
