@@ -1,4 +1,4 @@
-const CACHE_NAME = "emoji-battle-v10";
+const CACHE_NAME = "emoji-battle-v20";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

@@ -4,7 +4,7 @@ import App from "./App";
 import "./index.css";
 import { APP_VERSION } from "./version";
 
-if ("serviceWorker" in navigator) {
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     const swUrl = `${import.meta.env.BASE_URL}sw.js?v=${APP_VERSION}`;
     const cleanKey = `emojiBattleSwClean_${APP_VERSION}`;
