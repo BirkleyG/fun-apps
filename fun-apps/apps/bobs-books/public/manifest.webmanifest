@@ -1,11 +1,11 @@
 {
   "name": "Bob's Books",
-  "short_name": "BobBooks",
+  "short_name": "Bob's Books",
   "start_url": "/fun-apps/bobs-books/",
   "scope": "/fun-apps/bobs-books/",
   "display": "standalone",
-  "background_color": "#0d0905",
-  "theme_color": "#0d0905",
+  "background_color": "#e8401c",
+  "theme_color": "#e8401c",
   "icons": [
     {
       "src": "/fun-apps/bobs-books/icon.svg",

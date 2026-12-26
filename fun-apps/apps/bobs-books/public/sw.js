@@ -1,4 +1,4 @@
-const CACHE_NAME = "bobs-books-v3";
+const CACHE_NAME = "bobs-books-v4";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

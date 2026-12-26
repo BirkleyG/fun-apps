@@ -221,6 +221,16 @@ npm run build
 
 ## Bob's Books App
 
+Log what you read, keep a place in every book, and chase goals in pages or books. Each book gets a generated cover from its genre colour, its id and the art chosen for it (`src/components/Cover.jsx`, `src/lib/palette.js`). Open it with `?sample` to explore a sample library without signing in.
+
+```
+apps/bobs-books/src/
+  App.jsx        sign-in, loading/saving, navigation, dialogs
+  pages/         Reading, Library, Goals, Settings, SignIn
+  components/    covers and spines, forms, the book sheet, shared controls
+  lib/           dates (local time), data (Firestore), library and goal maths, sample library
+```
+
 ### Firebase Setup
 
 Bob's Books uses Firebase Authentication (Google) + Firestore and should use the same shared `fun-apps` Firebase project.
