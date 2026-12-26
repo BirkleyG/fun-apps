@@ -39,10 +39,10 @@ export function bookLook(book, genres) {
   const h = hash(book?.id || book?.title || "new");
   const genre = genreColor(book?.genre, genres);
   const shift = [0, 0.1, 0, 0.14][h % 4];
-  const base = mix(genre, (h >> 3) % 2 ? "#ffffff" : "#000000", shift);
+  const base = mix(genre, (h >>> 3) % 2 ? "#ffffff" : "#000000", shift);
   const far = PARTNERS.filter((c) => apart(c, base) > 150 && contrast(c, base) > 1.7);
-  const accent = far[(h >> 5) % far.length] || PAPER;
+  const accent = far[(h >>> 5) % far.length] || PAPER;
   const rest = far.filter((c) => c !== accent);
-  const second = rest[(h >> 9) % rest.length] || INK;
+  const second = rest[(h >>> 9) % rest.length] || INK;
   return { h, base, on: textOn(base), accent, onAccent: textOn(accent), second, deep: mix(base, "#000000", 0.28), soft: mix(base, "#ffffff", 0.22) };
 }

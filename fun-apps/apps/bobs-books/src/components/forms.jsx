@@ -38,7 +38,11 @@ export function BookForm({ initial, settings, onSave, onClose }) {
     if (f.format === "paged" && pages < 1) bad.length = "How many pages is it?";
     if (f.format === "audible" && minutes < 1) bad.length = "How long is it?";
     setErrors(bad);
-    if (Object.keys(bad).length) return;
+    if (Object.keys(bad).length) {
+      const first = bad.title ? "book-title" : bad.author ? "book-author" : f.format === "paged" ? "book-pages" : "book-hours";
+      document.getElementById(first)?.focus();
+      return;
+    }
     onSave({ ...f, id, title: f.title.trim(), author: f.author.trim(), emoji: "", totalPages: pages, totalMinutes: minutes, rating: f.rating ? parseFloat(f.rating) : null });
   };
 
@@ -170,13 +174,13 @@ export function SessionForm({ ix, book: preset, initial, genres, onSave, onClose
             {meta.total > 0 && <button type="button" className="chip" onClick={() => setEnd(meta.total)}>Finished it</button>}
           </div>
         )}
-        {error && <p className="err" role="alert">{error}</p>}
-        <div className="row2">
+        <div className="row2 when">
           <Field label="When"><input id="session-date" type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Minutes spent" hint="Optional"><input id="session-duration" type="number" inputMode="numeric" min="0" value={dur} onChange={(e) => setDur(e.target.value)} /></Field>
         </div>
         <label className="check"><input id="session-correction" type="checkbox" checked={correction} onChange={(e) => setCorrection(e.target.checked)} /><span>Move my bookmark back<small>Fixes a wrong entry. Doesn't count toward goals.</small></span></label>
         <footer className="dialog-foot">
+          {error && <p className="err" role="alert">{error}</p>}
           <Btn kind="quiet" onClick={onClose}>Cancel</Btn>
           <Btn kind="solid" type="submit">{initial ? "Save changes" : "Save"}</Btn>
         </footer>
@@ -213,8 +217,8 @@ export function GoalForm({ initial, onSave, onClose }) {
           <Field label="Ends"><input id="goal-end" type="date" value={f.endDate} onChange={set("endDate")} /></Field>
         </div>
         <div className="chips">{spans.map(([label, d]) => <button key={label} type="button" className="chip" aria-pressed={f.endDate === d} onClick={() => set("endDate")(d)}>{label}</button>)}</div>
-        {error && <p className="err" role="alert">{error}</p>}
         <footer className="dialog-foot">
+          {error && <p className="err" role="alert">{error}</p>}
           <Btn kind="quiet" onClick={onClose}>Cancel</Btn>
           <Btn kind="solid" type="submit">{initial ? "Save changes" : "Set goal"}</Btn>
         </footer>

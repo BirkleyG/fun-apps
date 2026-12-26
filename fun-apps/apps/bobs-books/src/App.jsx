@@ -88,6 +88,8 @@ export default function App() {
     setSettings({ ...defaultSettings(), ...(data?.settings || {}) });
   }, []);
 
+  // Whose library is open. Reload only when this changes, not whenever sign-in reports back.
+  const owner = sample ? "sample" : authReady ? user?.uid || "nobody" : "checking";
   useEffect(() => {
     setOpenId(null);
     setDialog(null);
@@ -116,7 +118,7 @@ export default function App() {
       setLoaded(true);
     })();
     return () => { cancelled = true; };
-  }, [authReady, user, sample, attempt, fill]);
+  }, [owner, attempt, fill]);
 
   useEffect(() => {
     if (!loaded || !user || sample) return undefined;
@@ -205,7 +207,7 @@ export default function App() {
               </a>
             ))}
           </nav>
-          <span className={`save ${saveState}`} role="status">{sample ? "Sample library" : SAVE_TEXT[saveState]}</span>
+          <span className={`save ${sample ? "idle" : saveState}`} role="status">{sample ? "Sample library" : SAVE_TEXT[saveState]}</span>
           <Btn kind="solid" icon={Plus} className="top-log" onClick={() => log(null)}>Log reading</Btn>
         </div>
       </header>

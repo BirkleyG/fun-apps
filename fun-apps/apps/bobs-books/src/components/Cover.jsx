@@ -16,9 +16,9 @@ const ABSTRACT = [
   </>),
   // quarter circles in a grid
   ({ a, b, s, h }) => range(16).map((i) => {
-    const x = (i % 4) * 50, y = Math.floor(i / 4) * 50, t = (h >> i) & 3;
+    const x = (i % 4) * 50, y = Math.floor(i / 4) * 50, t = (h >>> i) & 3;
     const d = [`M${x} ${y}h50a50 50 0 0 1-50 50z`, `M${x + 50} ${y}v50a50 50 0 0 1-50-50z`, `M${x + 50} ${y + 50}h-50a50 50 0 0 1 50-50z`, `M${x} ${y + 50}v-50a50 50 0 0 1 50 50z`][t];
-    return <path key={i} d={d} fill={[a, b, s][(i * 5 + (h >> 4)) % 3]} />;
+    return <path key={i} d={d} fill={[a, b, s][(i * 5 + (h >>> 4)) % 3]} />;
   }),
   // nested arches
   ({ a, b, d, s }) => [92, 72, 52, 32, 14].map((r, i) => <path key={r} d={`M${100 - r} 200V${106}a${r} ${r} 0 0 1 ${r * 2} 0V200z`} fill={[a, d, b, s, a][i]} />),
@@ -139,14 +139,14 @@ const FACES = ["f-jost", "f-serif", "f-gothic"];
 export const Cover = memo(function Cover({ book, genres, className = "" }) {
   const look = bookLook(book, genres);
   const title = book.title || "Untitled";
-  const band = (look.h >> 7) % 3; // title on cover colour, on the accent, or on paper
+  const band = (look.h >>> 7) % 3; // title on cover colour, on the accent, or on paper
   const bg = band === 0 ? look.base : band === 1 ? look.accent : "#f6f4ef";
   const fg = band === 0 ? look.on : band === 1 ? look.onAccent : "#16161a";
   const longest = Math.max(...title.split(/\s+/).map((w) => w.length));
   const n = title.length;
   const size = n > 44 ? "xs" : n > 22 || longest > 12 ? "s" : n > 15 || longest > 9 ? "m" : n > 9 ? "l" : "xl";
   return (
-    <span className={`cover ${FACES[(look.h >> 11) % 3]} size-${size} ${(look.h >> 14) % 2 ? "flip" : ""} ${className}`} aria-hidden="true">
+    <span className={`cover ${FACES[(look.h >>> 11) % 3]} size-${size} ${(look.h >>> 14) % 2 ? "flip" : ""} ${className}`} aria-hidden="true">
       <span className="cover-in">
         <span className="cover-band" style={{ background: bg, color: fg }}>
           <b>{title}</b>
@@ -161,7 +161,7 @@ export const Cover = memo(function Cover({ book, genres, className = "" }) {
 export function spineSize(book, pagesPerMinute = 1.5) {
   const pages = book.format === "audible" ? (book.totalMinutes || 0) * pagesPerMinute : book.totalPages || 0;
   const h = bookLook(book).h;
-  return { width: Math.round(Math.max(30, Math.min(78, 22 + pages / 13))), height: 178 + (h % 6) * 8 };
+  return { width: Math.round(Math.max(36, Math.min(78, 22 + pages / 13))), height: 178 + (h % 6) * 8 };
 }
 
 export const Spine = memo(function Spine({ book, genres, pagesPerMinute, onClick }) {
@@ -169,7 +169,7 @@ export const Spine = memo(function Spine({ book, genres, pagesPerMinute, onClick
   const { width, height } = spineSize(book, pagesPerMinute);
   const style = { width, height, background: look.base, color: look.on, "--a": look.accent, "--b": look.second };
   return (
-    <span className="slot"><button className={`spine ${FACES[(look.h >> 11) % 3]} deco-${(look.h >> 16) % 4} ${width >= 46 ? "two-line" : book.title.length > 17 ? "tight" : ""}`} style={style} onClick={() => onClick(book)} aria-label={`${book.title} by ${book.author || "unknown author"}`} title={`${book.title}, ${book.author || ""}`}>
+    <span className="slot"><button className={`spine ${FACES[(look.h >>> 11) % 3]} deco-${(look.h >>> 16) % 4} ${width >= 46 ? "two-line" : book.title.length > 17 ? "tight" : ""}`} style={style} onClick={() => onClick(book)} aria-label={`${book.title} by ${book.author || "unknown author"}`} title={`${book.title}, ${book.author || ""}`}>
       <span>{book.title}</span>
     </button></span>
   );

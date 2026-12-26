@@ -41,6 +41,7 @@ export function Dialog({ label, side = false, wide = false, className = "", styl
       className={`dialog ${side ? "side" : ""} ${wide ? "wide" : ""} ${className}`}
       style={style}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onClose={() => { if (!ref.current?.open) onClose(); }} // Android's back gesture can close it natively
       onPointerDown={(e) => { down.current = e.target === ref.current; }}
       onClick={(e) => { if (e.target === ref.current && down.current) onClose(); }}
     >
