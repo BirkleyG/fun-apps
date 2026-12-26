@@ -1,27 +1,30 @@
 /* One player's run: team, coins and shop. Pure functions; each returns a new
    run, or null when the move is not allowed. */
-import { FIGHTERS, ITEMS, STARTERS, THINGS, MAX_LEVEL, bestTier, bonusFor, react } from "./data.js";
+import { DEFAULT_DECK, FIGHTERS, ITEMS, THINGS, MAX_LEVEL, bestTier, bonusFor, countPack, packLevel, react } from "./data.js";
 import { makeRng } from "./rng.js";
 
 export const TEAM = 5;
 export const FIGHTER_SLOTS = 4;
 export const ITEM_SLOTS = 3;
 export const COINS = 10;
-const TIER_COST = [0, 3, 6, 8, 10, 10];
+export const FIGHTER_COST = 3; // the same for everyone, whatever the tier
+const MAX_SAVED = 4;
 /* How often each tier turns up, by the best tier unlocked this run. */
-const ODDS = [null, [1], [70, 30], [52, 33, 15], [42, 32, 18, 8], [36, 30, 20, 10, 4]];
+const ODDS = [null, [1], [64, 36], [50, 32, 18], [42, 28, 18, 12]];
 
-export const costOf = (id) => (THINGS[id].kind === "item" ? ITEMS[id].cost : TIER_COST[FIGHTERS[id].tier]);
-export const sellValue = (u) => FIGHTERS[u.id].tier + u.lvl - 1;
+export const costOf = (id) => (THINGS[id].kind === "item" ? ITEMS[id].cost : FIGHTER_COST);
+export const sellValue = (u) => Math.min(FIGHTER_COST, FIGHTERS[u.id].tier + u.lvl - 1);
 
 const clone = (run) => ({ ...run, team: run.team.map((u) => u && { ...u }), shop: run.shop.map((o) => o && { ...o }), fx: [] });
 const withRng = (run, fn) => { const rng = makeRng(run.rng); const out = fn(rng); run.rng = rng.state; return out; };
 
 const ctx = (run) => ({
+  save(n) { run.saved = Math.min(MAX_SAVED, run.saved + n); run.fx.push({ t: "coin", n }); },
+  grow(u, n, cap) { const got = Math.min(n, cap - (u.grown || 0)); if (got > 0) { u.grown = (u.grown || 0) + got; this.buff(u, got, got); } },
   buff(u, a, h) { u.atk += a; u.hp += h; run.fx.push({ t: "buff", uid: u.uid, a, h }); },
 });
 const trigger = (run, u, on) => {
-  FIGHTERS[u.id].abs.forEach((ab) => { if (ab.on === on) ab.f(ctx(run), u, u.lvl); });
+  FIGHTERS[u.id].abs.forEach((ab) => { if (ab.on === on) ab.f(ctx(run), u, packLevel(countPack(run.team)[ab.arch] || 0)); });
 };
 
 const roll = (run) => withRng(run, (rng) => {
@@ -44,13 +47,14 @@ const roll = (run) => withRng(run, (rng) => {
 });
 
 export function newRun(seed, extra = {}) {
-  return openShop({ seed, rng: seed, round: 0, coins: 0, nextUid: 1, team: Array(TEAM).fill(null), shop: [], unlocked: STARTERS, fx: [], budget: COINS, ...extra });
+  return openShop({ seed, rng: seed, round: 0, coins: 0, nextUid: 1, team: Array(TEAM).fill(null), shop: [], unlocked: DEFAULT_DECK, saved: 0, fx: [], budget: COINS, ...extra });
 }
 
 export function openShop(prev) {
   const run = clone(prev);
   run.round += 1;
-  run.coins = run.budget;
+  run.coins = run.budget + run.saved;
+  run.saved = 0;
   roll(run);
   return run;
 }
@@ -91,7 +95,7 @@ export function outcome(id, lvl, u) {
   if (id === u.id) return lvl < MAX_LEVEL && u.lvl < MAX_LEVEL ? { t: "level" } : null;
   const made = react(id, u.id);
   if (made) return { t: "fuse", id: made };
-  if (!ITEMS[id]) return null;
+  if (!ITEMS[id] || id === "fire") return null;
   return { t: "feed" };
 }
 
@@ -110,6 +114,7 @@ function smash(run, slot, a, res) {
     atk: Math.max(d.atk, u.atk + a.atk + extra),
     hp: Math.max(d.hp, u.hp + a.hp + extra),
     perk: u.perk || a.perk || null,
+    grown: Math.max(u.grown || 0, a.grown || 0),
   };
   run.team[slot] = next;
   const isNew = fused && !run.unlocked.includes(id);

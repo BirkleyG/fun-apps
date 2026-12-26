@@ -1,10 +1,12 @@
-/* Opponents play the same shop you do, with a simple but honest eye for a deal. */
-import { FIGHTERS, ITEMS } from "./data.js";
+/* House opponents, for when no past player team fits. They play the same shop you do, with a simple but honest eye for a deal. */
+import { DECK_SIZE, FIGHTERS, ITEMS, STARTERS, countPack, packLevel } from "./data.js";
 import { makeRng, hash } from "./rng.js";
 import * as R from "./run.js";
 
-const power = (u) => u.atk * 1.1 + u.hp + 2 * 1.8 ** (FIGHTERS[u.id].tier - 1) * (1 + u.lvl) + (u.perk ? 3 + u.atk * 0.2 : 0);
-const total = (run) => run.team.reduce((n, u) => n + (u ? power(u) : 0), 0);
+const power = (u) => u.atk * 1.1 + u.hp + 1.5 * FIGHTERS[u.id].tier + u.lvl + (u.perk ? 3 + u.atk * 0.2 : 0);
+/** Rough strength of a team: its fighters plus how well they go together. */
+export const strength = (team) => team.reduce((n, u) => n + (u ? power(u) : 0), 0) + Object.values(countPack(team)).reduce((n, p) => n + [0, 4, 10, 20][packLevel(p)] + p, 0);
+const total = (run) => strength(run.team);
 
 function options(run) {
   const out = [];
@@ -46,16 +48,16 @@ export function botShop(run, rng, sloppy = 0) {
 }
 
 // Sturdy fighters lead; helpers and hangers-on stay behind them.
-const SUPPORT = ["grow", "team"];
+const SUPPORT = ["cheer", "heal", "snipe", "grow", "bank", "venge"];
 function arrange(run) {
-  const score = (u) => u.hp + u.atk * 0.5 - (SUPPORT.includes(FIGHTERS[u.id].fams[0]) ? 2 * FIGHTERS[u.id].tier : 0);
+  const score = (u) => u.hp + u.atk * 0.5 - (SUPPORT.includes(FIGHTERS[u.id].main) ? 5 : 0);
   const team = run.team.filter(Boolean).sort((a, b) => score(b) - score(a));
   return { ...run, team: [...team, ...Array(R.TEAM - team.length).fill(null)] };
 }
 
 export const LEVELS = {
-  chill: { name: "Chill", e: "🧊", budget: 8.5, sloppy: 3, hearts: 4 },
-  normal: { name: "Normal", e: "🙂", budget: 10, sloppy: 2, hearts: 4 },
+  chill: { name: "Chill", e: "🧊", budget: 8, sloppy: 3, hearts: 4 },
+  normal: { name: "Normal", e: "🙂", budget: 9.5, sloppy: 2, hearts: 4 },
   spicy: { name: "Spicy", e: "🌶️", budget: 12, sloppy: 0.5, hearts: 3 },
 };
 
@@ -72,7 +74,7 @@ export function opponent(seed, round, level, boss) {
   const s = hash(`${seed}:${round}:${level}`);
   const rng = makeRng(s);
   const { budget, sloppy } = LEVELS[level];
-  let run = R.newRun(s, { budget: Math.min(Math.floor(budget), 10) });
+  let run = R.newRun(s, { unlocked: rng.some(STARTERS, DECK_SIZE), budget: Math.min(Math.floor(budget), 10) });
   for (let r = 1; ; r += 1) {
     // Nobody opens with more than you; a half coin means an extra one every other round.
     if (r >= 2) run = { ...run, budget: Math.floor(budget + (r % 2 ? 0.5 : 0)) + (boss ? 1 : 0) };

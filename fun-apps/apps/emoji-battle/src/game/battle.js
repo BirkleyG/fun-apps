@@ -1,4 +1,4 @@
-import { FIGHTERS } from "./data.js";
+import { FIGHTERS, countPack, packLevel } from "./data.js";
 import { makeRng } from "./rng.js";
 
 const MAX_CLASHES = 40;
@@ -19,11 +19,16 @@ export function fight(teamA, teamB, seed) {
 
   const spawn = (side, d) => ({
     uid: (uid += 1), side, id: d.id, lvl: d.lvl || 1, atk: d.atk, hp: d.hp, maxHp: d.hp,
-    perk: d.perk || null, shield: d.perk === "shield", dead: false,
+    perk: d.perk || null, shield: d.perk === "shield", poison: 0, dead: false,
   });
   const line = [teamA, teamB].map((team, side) => team.filter(Boolean).map((d) => spawn(side, d)));
   const snap = (u) => ({ uid: u.uid, side: u.side, id: u.id, lvl: u.lvl, atk: u.atk, hp: u.hp, perk: u.perk, shield: u.shield });
   const opening = line.map((l) => l.map(snap));
+
+  // Archetype boosts are set by the team you walk in with and last the whole fight.
+  const packs = [teamA, teamB].map(countPack);
+  const boost = (side, arch) => packLevel(packs[side][arch] || 0);
+  line.flat().forEach((u) => { const ab = FIGHTERS[u.id].abs.find((a) => a.on === "armor"); if (ab) u.armor = ab.n(u.lvl, boost(u.side, ab.arch)); });
 
   const alive = (u) => u && !u.dead && u.hp > 0;
   const x = {
@@ -33,9 +38,10 @@ export function fight(teamA, teamB, seed) {
     some: (arr, k) => rng.some(arr, k),
     hit(src, u, n, kind = "shot") {
       if (!u || u.dead || n <= 0) return 0;
-      if (u.shield) { u.shield = false; emit({ t: "block", src: src.uid, u: u.uid, kind }); return 0; }
+      if (u.shield && kind !== "poison") { u.shield = false; emit({ t: "block", src: src.uid, u: u.uid, kind }); return 0; }
       const lethal = kind === "clash" && src.perk === "skull";
-      const dmg = lethal ? Math.max(n, u.hp) : n;
+      const soaked = kind === "clash" || kind === "shot" ? Math.max(1, n - (u.armor || 0)) : n;
+      const dmg = lethal ? Math.max(n, u.hp) : soaked;
       u.hp -= dmg;
       emit({ t: "dmg", src: src.uid, u: u.uid, n: dmg, hp: Math.max(0, u.hp), kind, lethal });
       if (kind === "clash") pending.push(u);
@@ -48,6 +54,18 @@ export function fight(teamA, teamB, seed) {
       u.atk = atk; u.hp += h; u.maxHp += h;
       if (da || h) emit({ t: "buff", src: src.uid, u: u.uid, a: da, h, atk: u.atk, hp: u.hp });
     },
+    heal(me, n) {
+      const u = line[me.side].filter(alive).filter((f) => f.hp < f.maxHp).sort((a, b) => (b.maxHp - b.hp) - (a.maxHp - a.hp))[0];
+      if (!u) return;
+      const got = Math.min(n, u.maxHp - u.hp);
+      u.hp += got;
+      emit({ t: "heal", src: me.uid, u: u.uid, n: got, hp: u.hp });
+    },
+    poison(me, n) {
+      const u = x.enemies(me).sort((a, b) => b.hp - a.hp || a.uid - b.uid)[0];
+      if (u) { u.poison += n; emit({ t: "poison", src: me.uid, u: u.uid, n: u.poison }); }
+    },
+    isFront: (me) => line[me.side][0] === me,
     summon(me, id, atk, hp) {
       const l = line[me.side];
       if (l.filter((u) => !u.dead).length >= MAX_LINE) return;
@@ -61,8 +79,8 @@ export function fight(teamA, teamB, seed) {
   const pending = []; // fighters with a "hurt" reaction waiting
   const trigger = (u, on) => {
     const abs = FIGHTERS[u.id].abs.filter((ab) => ab.on === on);
-    if (abs.length) emit({ t: "cast", u: u.uid });
-    abs.forEach((ab) => ab.f(x, u, u.lvl));
+    if (abs.length && on !== "clash") emit({ t: "cast", u: u.uid });
+    abs.forEach((ab) => ab.f(x, u, boost(u.side, ab.arch)));
   };
 
   // Settle knock-outs and reactions until nothing else happens.
@@ -78,6 +96,10 @@ export function fight(teamA, teamB, seed) {
         [...fallen].sort((a, b) => b.slot - a.slot).forEach((u) => line[u.side].splice(u.slot, 1));
         [...fallen].sort((a, b) => b.slot - a.slot).forEach((u) => {
           trigger(u, "faint");
+          const rest = Math.floor(u.poison / 2);
+          const next = rest && line[u.side].filter(alive).sort((a, b) => b.hp - a.hp || a.uid - b.uid)[0];
+          if (next) { next.poison += rest; emit({ t: "poison", src: u.uid, u: next.uid, n: next.poison }); }
+          line[u.side].filter(alive).filter((f) => f.uid !== u.uid).forEach((f) => trigger(f, "friendFaint"));
         });
         continue;
       }
@@ -104,6 +126,11 @@ export function fight(teamA, teamB, seed) {
       pair.forEach(([u, v], i) => x.hit(u, v, hits[i], "clash"));
       if (clashes > 25) pair.forEach(([u]) => x.hit(u, u, clashes - 25, "tired"));
     });
+    settle();
+    // Helpers on both sides act at the same moment, then poison ticks.
+    x.group(() => line.flat().forEach((u) => { if (alive(u)) trigger(u, "clash"); }));
+    settle();
+    x.group(() => line.flat().forEach((u) => { if (alive(u) && u.poison) x.hit(u, u, u.poison, "poison"); }));
     settle();
   }
 

@@ -36,7 +36,7 @@ export default function Battle({ teams, names, mine = 0, seed, round, onDone, li
     <div className="battle">
       <Scene place={placeFor(round)} />
       <canvas ref={canvas} aria-label={`${L.name} against ${R.name}`} role="img" />
-      <div className="versus"><span className="who"><Sticker e={L.e} />{L.name}</span><span className={`who foe ${R.boss ? "boss" : ""}`}>{R.name}<Sticker e={R.e} /></span></div>
+      <div className="versus"><span className="who"><Sticker e={L.e} />{L.name}</span><span className={`who foe ${R.boss ? "boss" : ""}`}><span>{R.name}{R.past && <small>{R.past === "own" ? "your past team" : "another player's team"}</small>}</span><Sticker e={R.e} /></span></div>
       {!over && <div className="battle-tools">
         <Button onClick={() => { view.current.speed = fast ? 1 : 2.2; preferFast = !fast; setFast(!fast); }}>{fast ? "Normal speed" : "Speed up"}</Button>
         <Button onClick={() => view.current.skip()}>Skip</Button>

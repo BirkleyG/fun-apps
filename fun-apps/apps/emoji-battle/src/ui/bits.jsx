@@ -1,4 +1,4 @@
-import { FAMILIES, THINGS } from "../game/data.js";
+import { ARCHETYPES, PACK, THINGS, packLevel } from "../game/data.js";
 import { stickerUrl } from "../lib/sprites.js";
 import { play } from "../lib/audio.js";
 
@@ -15,14 +15,18 @@ export const Hp = ({ n }) => <span className="stat stat-hp" aria-label={`${n} he
 export const Level = ({ n }) => (n > 1 ? <span className="level" aria-label={`Level ${n}`}>{"★".repeat(n)}</span> : null);
 export const PERKS = { shield: "🛡️", skull: "💀" };
 
-export const Fams = ({ ids }) => ids.map((f, i) => <span key={i} className={`fam fam-${f}`}>{FAMILIES[f].name}</span>);
+export const Arch = ({ id, children }) => <span className={`arch arch-${id}`}>{ARCHETYPES[id].name}{children}</span>;
+/** The archetype points one fighter brings, e.g. Tank 2, Healer 1. */
+export const Points = ({ of }) => Object.entries(of).map(([a, n]) => <Arch key={a} id={a}> {n}</Arch>);
+/** Points towards the next boost, e.g. 3/4. */
+export const goalOf = (n) => PACK[Math.min(packLevel(n), PACK.length - 1)];
 
 export const Coin = () => <svg className="coin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#d98a00" /><circle cx="12" cy="11" r="10" fill="#ffc928" /><circle cx="12" cy="11" r="6.4" fill="none" stroke="#d98a00" strokeWidth="2" /></svg>;
 
 export function Page({ title, onBack, children, className = "" }) {
   return (
     <div className={`page ${className}`}>
-      <header className="page-top"><Button className="btn-round" onClick={onBack} aria-label="Back">←</Button><h1>{title}</h1></header>
+      <header className="page-top">{onBack && <Button className="btn-round" onClick={onBack} aria-label="Back">←</Button>}<h1>{title}</h1></header>
       <main className="page-body">{children}</main>
     </div>
   );

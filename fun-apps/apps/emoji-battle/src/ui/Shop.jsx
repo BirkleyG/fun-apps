@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FIGHTERS, ITEMS, THINGS, bestTier, describe } from "../game/data.js";
+import { ARCHETYPES, FIGHTERS, ITEMS, PACK, THINGS, bestTier, countPack, describe, packLevel } from "../game/data.js";
 import * as R from "../game/run.js";
 import { play } from "../lib/audio.js";
-import { Atk, Button, Coin, Fams, Hp, Level, PERKS, Sticker, Thing } from "./bits.jsx";
+import { Atk, Button, Arch, Coin, Hp, Level, PERKS, Points, Sticker, Thing, goalOf } from "./bits.jsx";
 import Scene, { placeFor } from "./Scene.jsx";
 
 const spotX = (slot) => 10 + (R.TEAM - 1 - slot) * 20; // front of the line stands on the right
@@ -10,7 +10,7 @@ const spotX = (slot) => 10 + (R.TEAM - 1 - slot) * 20; // front of the line stan
 function hintFor(id, lvl, target, book) {
   const res = target && R.outcome(id, lvl, target);
   if (!res) return null;
-  if (res.t === "fuse") return book.includes(res.id) ? { cls: "fuse", label: <>= <Thing id={res.id} /></> } : { cls: "fuse secret", label: "???" };
+  if (res.t === "fuse") return book.includes(FIGHTERS[res.id].base) ? { cls: "fuse", label: <>= <Thing id={res.id} /></> } : { cls: "fuse secret", label: "???" };
   if (res.t === "level") return { cls: "level-up", label: "★ up" };
   if (res.t === "feed") return { cls: "feed", label: "feed" };
   return null;
@@ -25,7 +25,7 @@ function Reveal({ info, onClose }) {
       <Thing id={info.id} className="reveal-big" />
       <span className="reveal-new">New sticker!</span>
       <span className="reveal-name">{d.name}</span>
-      <span className="reveal-tier">Tier {d.tier} <Fams ids={d.fams} /></span>
+      <span className="reveal-tier">Tier {d.tier} <Points of={d.points} /></span>
       <span className="reveal-text">{describe(info.id)}</span>
       <span className="reveal-pool">{info.gifts.length ? <>Tier {d.tier} reached! {info.gifts.map((g) => <Thing key={g} id={g} />)} and {d.name} can now turn up in your shop.</> : `${d.name} can now turn up in your shop this run.`}</span>
       <span className="reveal-go">Tap to keep going</span>
@@ -39,6 +39,7 @@ export default function Shop({ run, onRun, onFight, hud, book, onDiscover, onQui
   const [floats, setFloats] = useState([]);
   const [reveal, setReveal] = useState(null);
   const [warn, setWarn] = useState(null); // a short message; `good` ones are news, not trouble
+  const [tip, setTip] = useState(null); // archetype being explained
   const [boom, setBoom] = useState(null);
   const [leaving, setLeaving] = useState(false);
   const ghost = useRef(null);
@@ -70,7 +71,8 @@ export default function Shop({ run, onRun, onFight, hud, book, onDiscover, onQui
         setBoom({ uid: f.uid, k: Math.random(), kind: "fuse" });
         const tier = FIGHTERS[f.id].tier;
         const gifts = tier > bestTier(run.unlocked) ? Object.keys(ITEMS).filter((id) => ITEMS[id].from === tier) : [];
-        if (!book.includes(f.id)) { onDiscover(f.id); later(() => setReveal({ ...f, gifts }), 380); } else if (f.isNew) {
+        const { base } = FIGHTERS[f.id];
+        if (!book.includes(base)) { onDiscover(base); later(() => setReveal({ ...f, gifts }), 380); } else if (f.isNew) {
           const k = Math.random();
           setWarn({ k, good: true, text: `${[f.id, ...gifts].map((id) => THINGS[id].name).join(", ")} unlocked for this run's shop!` });
           later(() => setWarn((w) => (w?.k === k ? null : w)), 2600);
@@ -107,6 +109,7 @@ export default function Shop({ run, onRun, onFight, hud, book, onDiscover, onQui
     }
   };
   live.current = { drop, act };
+  useEffect(() => { if (sel) setTip(null); }, [sel]);
 
   /* One set of pointer handlers covers mouse and touch: a short press selects,
      a press that travels becomes a drag. */
@@ -168,6 +171,8 @@ export default function Shop({ run, onRun, onFight, hud, book, onDiscover, onQui
 
   const unit = held?.from === "team" ? run.team[held.i] : null;
   const info = holding && THINGS[holding.id];
+  const pack = countPack(run.team);
+  const packs = Object.entries(pack).sort((a, b) => b[1] - a[1]).slice(0, 6);
 
   return (
     <div className={`shop ${drag ? "is-dragging" : ""}`}>
@@ -178,6 +183,10 @@ export default function Shop({ run, onRun, onFight, hud, book, onDiscover, onQui
           {hud}
           <span className={`purse ${warn?.text.startsWith("Not enough") ? "shake" : ""}`} key={warn?.k}><Coin /><b>{run.coins}</b></span>
         </div>
+        <div className="packs">{packs.map(([a, n]) => (
+          <button type="button" key={a} className={`arch arch-${a} ${packLevel(n) ? "" : "off"}`} onClick={() => { play("tap"); setSel(null); setTip(tip === a ? null : a); }}>
+            {ARCHETYPES[a].name} {n}/{goalOf(n)}{packLevel(n) > 0 && <i>{"•".repeat(packLevel(n))}</i>}
+          </button>))}</div>
         <div className="line">
           <span className="front-tag">front</span>
           {run.team.map((u, slot) => {
@@ -211,15 +220,18 @@ export default function Shop({ run, onRun, onFight, hud, book, onDiscover, onQui
               <Thing id={info.id} />
               <div className="info-body">
                 <h2>{info.name}{unit && <Level n={unit.lvl} />}</h2>
-                {info.kind === "fighter" && <div className="info-tags"><b>Tier {info.tier}</b><Fams ids={info.fams} /></div>}
-                <p>{describe(info.id, holding.lvl)}{unit?.perk && ` ${ITEMS[unit.perk].text}`}</p>
+                {info.kind === "fighter" && <div className="info-tags"><b>Tier {info.tier}</b><Points of={info.points} /></div>}
+                <p>{describe(info.id, holding.lvl, unit || info.kind === "item" ? pack : countPack([...run.team, holding]))}{unit?.perk && ` ${ITEMS[unit.perk].text}`}</p>
               </div>
               {unit && !drag && <div className="nudge">
                 <Button className="btn-round" disabled={held.i === R.TEAM - 1} onClick={() => { const n = R.move(run, held.i, held.i + 1); if (n) { commit(n, true); setSel(n.team[held.i + 1] ? { from: "team", i: held.i + 1 } : null); } }} aria-label="Move back">‹</Button>
                 <Button className="btn-round" disabled={held.i === 0} onClick={() => { const n = R.move(run, held.i, held.i - 1); if (n) { commit(n, true); setSel({ from: "team", i: held.i - 1 }); } }} aria-label="Move forward">›</Button>
               </div>}
             </>
-          ) : coach ? <p className="info-text">{coach}</p> : <div className="pool"><p>In your shop: <b>{run.unlocked.length}</b> fighters. Smash to unlock more.</p><div>{[...run.unlocked].reverse().slice(0, 12).map((id) => <Thing key={id} id={id} />)}</div></div>}
+          ) : tip ? <div className="info-body">
+              <h2>{ARCHETYPES[tip].name}<small>{pack[tip] || 0} points</small></h2>
+              <p>{PACK.map((need, i) => <span key={need} className={packLevel(pack[tip] || 0) > i ? "got" : ""}>{need} points: +{ARCHETYPES[tip].boost[i]}{i < 2 ? ", " : ". "}</span>)}Added to the number on every {ARCHETYPES[tip].name} you field. Goes well with <Arch id={ARCHETYPES[tip].pal} /></p>
+            </div> : coach ? <p className="info-text">{coach}</p> : <div className="pool"><p>In your shop: <b>{run.unlocked.length}</b> fighters. Smash to unlock more.</p><div>{[...run.unlocked].reverse().slice(0, 12).map((id) => <Thing key={id} id={id} />)}</div></div>}
         </div>
 
         <div className="offers">

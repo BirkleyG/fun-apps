@@ -34,7 +34,6 @@ export async function signIn() {
   return A.signInWithPopup(auth, provider);
 }
 export async function signOutUser() { const { A, auth } = await load(); return A.signOut(auth); }
-export const nameOf = (u) => (u?.displayName || u?.email?.split("@")[0] || "Player").trim().split(" ")[0].slice(0, 16);
 
 const profileRef = ({ S, db }, uid) => S.doc(db, "users", uid, "apps", "emoji-battle");
 export async function pullProfile(uid) {
@@ -47,6 +46,22 @@ export async function pushProfile(uid, { muted, ...progress }) {
   return f.S.setDoc(profileRef(f, uid), { progress, updatedAt: f.S.serverTimestamp() }, { merge: true });
 }
 
+/* ---- Past teams ----
+   One document per player and round, holding their latest teams for it. They sit
+   beside the lobbies, marked `past`, so the lobby rules cover them: any signed-in
+   player can read them and only their owner can write them. */
+export async function sharePast(uid, round, entries) {
+  const { S, db } = await load();
+  return S.setDoc(S.doc(db, LOBBIES, `past-${uid}-${round}`), { v: "past", past: round, host: { uid }, guest: { uid }, teams: JSON.stringify(entries), updatedAt: S.serverTimestamp() });
+}
+export async function pullPast(uid, round) {
+  const { S, db } = await load();
+  const q = await S.getDocs(S.query(S.collection(db, LOBBIES), S.where("past", "==", round), S.limit(30)));
+  return q.docs.filter((d) => d.data().host?.uid !== uid).flatMap((d) => {
+    try { return JSON.parse(d.data().teams).slice(0, 8).map((t) => ({ name: t.name, team: t.team, key: `${d.id}:${t.key}` })); } catch { return []; }
+  });
+}
+
 /* ---- Online matches ----
    Each player shops on their own device and posts their team for the round.
    Both devices then play out the identical fight from the shared seed, so the
@@ -56,26 +71,26 @@ const makeCode = () => Array.from({ length: 5 }, () => CODE[Math.floor(Math.rand
 export const cleanCode = (v) => v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
 const seed = () => Math.floor(Math.random() * 2 ** 32);
 
-export async function createLobby(user) {
+export async function createLobby(user, name) {
   const { S, db } = await load();
   for (let i = 0; i < 6; i += 1) {
     const code = makeCode();
     const ref = S.doc(db, LOBBIES, code);
     if ((await S.getDoc(ref)).exists()) continue;
-    await S.setDoc(ref, { v: 3, code, host: { uid: user.uid, name: nameOf(user) }, guest: null, seed: seed(), match: 1, teams: {}, runs: {}, createdAt: S.serverTimestamp(), updatedAt: S.serverTimestamp() });
+    await S.setDoc(ref, { v: 4, code, host: { uid: user.uid, name }, guest: null, seed: seed(), match: 1, teams: {}, runs: {}, createdAt: S.serverTimestamp(), updatedAt: S.serverTimestamp() });
     return code;
   }
   throw new Error("Couldn't make a code. Try again.");
 }
-export async function joinLobby(user, code) {
+export async function joinLobby(user, name, code) {
   const { S, db } = await load();
   const ref = S.doc(db, LOBBIES, code);
   const snap = await S.getDoc(ref);
   const d = snap.data();
-  if (!d || d.v !== 3) throw new Error("No match with that code. Check it with your friend.");
+  if (!d || d.v !== 4) throw new Error("No match with that code. Check it with your friend.");
   if (d.host.uid === user.uid || d.guest?.uid === user.uid) return code;
   if (d.guest) throw new Error("That match already has two players.");
-  await S.updateDoc(ref, { guest: { uid: user.uid, name: nameOf(user) }, updatedAt: S.serverTimestamp() });
+  await S.updateDoc(ref, { guest: { uid: user.uid, name }, updatedAt: S.serverTimestamp() });
   return code;
 }
 export function watchLobby(code, cb) {
@@ -90,8 +105,8 @@ export function watchMyLobbies(uid, cb) {
   let dead = false;
   load().then(({ S, db }) => {
     if (dead) return;
-    ["host", "guest"].forEach((k) => stops.push(S.onSnapshot(S.query(S.collection(db, LOBBIES), S.where(`${k}.uid`, "==", uid)), (q) => {
-      parts[k] = q.docs.map((d) => d.data()).filter((d) => d.v === 3);
+    ["host", "guest"].forEach((k) => stops.push(S.onSnapshot(S.query(S.collection(db, LOBBIES), S.where(`${k}.uid`, "==", uid), S.where("v", "==", 4)), (q) => {
+      parts[k] = q.docs.map((d) => d.data());
       cb([...parts.host, ...parts.guest].sort((a, b) => (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0)));
     }, () => undefined)));
   });

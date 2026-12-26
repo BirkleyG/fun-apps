@@ -148,6 +148,11 @@ export default class BattleView {
     const { g } = this;
     const r = Math.max(12, u.size * 0.19);
     const gap = u.size * 0.27;
+    if (u.poison > 0) {
+      const [x, y] = [u.x + u.ox - gap * 1.5, u.y + u.oy - u.size * 0.3];
+      g.beginPath(); g.arc(x, y, r * 0.8, 0, 7); g.fillStyle = "#7a35c9"; g.fill(); g.lineWidth = 3; g.strokeStyle = "#fff"; g.stroke();
+      g.fillStyle = "#fff"; g.font = `${r}px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(u.poison, x, y + 1);
+    }
     if (u.lvl > 1) this.label("★".repeat(u.lvl), u.x + u.ox, u.y + u.oy - u.size * 0.62, r * 0.95, "#e08a00");
     if (u.perk && !(u.perk === "shield" && !u.shield)) g.drawImage(stickerCanvas(PERK[u.perk]), u.x + u.ox + gap * 0.7, u.y + u.oy - u.size * 0.55, r * 2, r * 2);
   }
@@ -266,6 +271,8 @@ export default class BattleView {
         this.say(u, bad ? `${ev.a} attack` : `+${ev.a}/+${ev.h}`, bad ? "#6a4bd8" : "#0c8f5f", 23);
         await this.tween(200, (p) => { u.pop = 1 + Math.sin(p * Math.PI) * (bad ? -0.16 : 0.2); }); await this.wait(90); break;
       }
+      case "heal": u.hp = ev.hp; this.sound("pop"); this.say(u, `+${ev.n}`, "#0c8f5f", 26); await this.tween(200, (p) => { u.pop = 1 + Math.sin(p * Math.PI) * 0.14; }); break;
+      case "poison": u.poison = ev.n; this.sound("no"); this.say(u, "Poisoned", "#7a35c9", 22); this.spray(u.x, u.y, 8, ["#7a35c9", "#b98cf0"], { v: 4, gr: -0.05 }); await this.wait(240); break;
       case "ko": {
         this.sound("ko");
         const dir = this.left(u) ? -1 : 1;

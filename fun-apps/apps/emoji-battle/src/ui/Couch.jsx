@@ -1,27 +1,35 @@
 import { useState } from "react";
+import { randomNames } from "../game/names.js";
 import { hash, randomSeed } from "../game/rng.js";
 import { newRun, openShop } from "../game/run.js";
 import Battle from "./Battle.jsx";
 import Scene, { placeFor } from "./Scene.jsx";
+import { DeckPicker } from "./Setup.jsx";
 import Shop from "./Shop.jsx";
 import { Button, Page, Sticker } from "./bits.jsx";
 
 export const VS_GOAL = 5;
 export const FACES = ["🟥", "🟦"];
-const fresh = (names) => { const seed = randomSeed(); return { names, seed, score: [0, 0], runs: [0, 1].map((i) => newRun(hash(`${seed}:${i}`))), turn: 0, phase: "pass" }; };
+const fresh = (names, decks) => { const seed = randomSeed(); return { names, decks, seed, score: [0, 0], runs: [0, 1].map((i) => newRun(hash(`${seed}:${i}`), { unlocked: decks[i] })), turn: 0, phase: "pass" }; };
 
 export const Score = ({ score, names }) => <span className="wins" aria-label={`${names[0]} ${score[0]}, ${names[1]} ${score[1]}`}>{FACES[0]} {score[0]} – {score[1]} {FACES[1]}</span>;
 
 /** Two players, one device: take turns shopping, then watch it play out. */
 export default function Couch({ book, onDiscover, onExit }) {
-  const [names, setNames] = useState(["", ""]);
+  const [names, setNames] = useState(() => randomNames(2).map((n) => n.name));
   const [m, setM] = useState(null);
+  const [decks, setDecks] = useState(null); // null until the names are settled
+  if (!m && decks) {
+    const who = decks.length;
+    return <DeckPicker key={who} title={`${names[who]}'s deck`} go={who ? "Start" : "Next"} onBack={() => setDecks(who ? [] : null)}
+      onDone={(d) => { if (who) setM(fresh(names, [...decks, d])); else setDecks([d]); }} />;
+  }
   if (!m) {
     return (
       <Page title="Same phone" onBack={onExit}>
-        <form className="card form" onSubmit={(e) => { e.preventDefault(); setM(fresh(names.map((n, i) => n.trim() || `Player ${i + 1}`))); }}>
+        <form className="card form" onSubmit={(e) => { e.preventDefault(); setNames(names.map((n, i) => n.trim() || `Player ${i + 1}`)); setDecks([]); }}>
           <p>Take turns building a team, then watch them fight. First to {VS_GOAL} wins.</p>
-          {names.map((n, i) => <label key={i}>{FACES[i]} Player {i + 1}<input value={n} maxLength={12} placeholder="Name" onChange={(e) => setNames(names.map((o, j) => (j === i ? e.target.value : o)))} /></label>)}
+          {names.map((n, i) => <label key={i}>{FACES[i]} Player {i + 1}<input value={n} maxLength={18} placeholder="Name" onChange={(e) => setNames(names.map((o, j) => (j === i ? e.target.value : o)))} /></label>)}
           <button type="submit" className="btn btn-go btn-big">Start</button>
         </form>
       </Page>
@@ -52,7 +60,7 @@ export default function Couch({ book, onDiscover, onExit }) {
   return (
     <div className="over won"><Scene place={placeFor(round)} /><div className="over-card">
       <Sticker e="👑" className="over-top" /><h1>{m.names[w]} wins!</h1><p>{m.score[w]} to {m.score[1 - w]}, in {round} rounds.</p>
-      <Button tone="go" className="btn-big" onClick={() => setM(fresh(m.names))}>Rematch</Button><div className="row"><Button onClick={onExit}>Menu</Button></div>
+      <Button tone="go" className="btn-big" onClick={() => setM(fresh(m.names, m.decks))}>Rematch</Button><div className="row"><Button onClick={onExit}>Menu</Button></div>
     </div></div>
   );
 }

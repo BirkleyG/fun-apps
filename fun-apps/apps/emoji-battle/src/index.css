@@ -82,6 +82,20 @@ small { font-size: 0.8em; }
 .menu-more .btn .sticker { width: 42px; }
 .menu-more small { color: var(--soft); }
 
+.menu-tools { gap: 8px; }
+.me { margin-right: auto; padding-inline: 8px 12px; }
+.names .btn-row { justify-content: flex-start; }
+.names .btn .sticker { width: 40px; margin: -4px 4px -4px -4px; }
+.deck-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 9px; }
+.deck-grid button { display: grid; justify-items: center; padding: 4px 2px 9px; border-radius: 18px; border: 3px dashed var(--line); transition: transform 140ms var(--spring); }
+.deck-grid .sticker { width: 68px; }
+.deck-grid button:not(.on) .sticker { opacity: 0.45; }
+.deck-grid .on { background: #fff; border: 3px solid var(--red); }
+.deck-grid .open { transform: scale(1.04); }
+.deck-boost { font-size: 14px; margin-top: 4px; }
+.deck-go { position: sticky; bottom: calc(var(--safe-b) + 12px); display: grid; grid-template-columns: auto 1fr; gap: 10px; }
+.deck-go .btn-white { --face: #fff !important; min-height: 62px; }
+
 /* ---- Shop ---- */
 .shop { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 .field { position: relative; flex: 1; min-height: 210px; }
@@ -117,7 +131,7 @@ small { font-size: 0.8em; }
 /* The shop is the backing sheet stickers get peeled from */
 .sheet { position: relative; background: repeating-linear-gradient(-45deg, var(--backing) 0 16px, var(--backing-2) 16px 32px); padding: 10px 12px calc(var(--safe-b) + 16px); display: grid; gap: 10px; }
 .sheet > * { width: 100%; max-width: 760px; margin: 0 auto; }
-.info { display: flex; align-items: center; gap: 8px; height: 96px; padding: 6px 12px; background: #fff; border-radius: 18px; }
+.info { display: flex; align-items: center; gap: 8px; height: 104px; padding: 6px 12px; background: #fff; border-radius: 18px; }
 .info > .sticker { width: 60px; margin-left: -6px; flex: none; }
 .info-body { flex: 1; min-width: 0; }
 .info h2 { font-size: 19px; display: flex; align-items: baseline; gap: 6px; }
@@ -129,9 +143,15 @@ small { font-size: 0.8em; }
 .info-tags { display: flex; align-items: center; gap: 4px; font-size: 13px; line-height: 1.2; margin: 1px 0; }
 .info .info-body p { font-size: 14px; line-height: 1.16; }
 .info-tags b { font-weight: 700; }
-.fam { display: inline-block; padding: 1px 7px 2px; border-radius: 7px; font: 700 13px/1.25 "Gabarito Variable", sans-serif; color: var(--ink); }
-.fam-bite { background: #ffb39e; } .fam-shell { background: #a9d8ff; } .fam-grow { background: #b4e88a; }
-.fam-spook { background: #d4c2ff; } .fam-fury { background: #ffcf66; } .fam-team { background: #ffbfe0; }
+.arch { display: inline-block; padding: 1px 7px 2px; border-radius: 7px; font: 700 13px/1.25 "Gabarito Variable", sans-serif; color: var(--ink); white-space: nowrap; background: var(--tone, #fff); }
+.arch-summon { --tone: #d8caff; } .arch-tank { --tone: #a9d8ff; } .arch-grow { --tone: #b4e88a; } .arch-blast { --tone: #ffb39e; }
+.arch-brawl { --tone: #ffc37a; } .arch-cheer { --tone: #ffbfe0; } .arch-heal { --tone: #9fe9cf; } .arch-thorn { --tone: #d3dd77; }
+.arch-venom { --tone: #cf9ff0; } .arch-venge { --tone: #ff9db0; } .arch-snipe { --tone: #b9c4d8; } .arch-bank { --tone: #ffde59; }
+.packs { position: relative; z-index: 4; display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 12px 0; }
+.packs .arch { padding: 4px 8px 5px; border-radius: 9px; }
+.packs .off { background: rgba(255, 255, 255, 0.72); }
+.packs i { font-style: normal; margin-left: 2px; }
+.info .got { font-weight: 700; color: var(--green); }
 .pool { width: 100%; text-align: center; }
 .pool p { margin: 0; }
 .pool > div { display: flex; justify-content: center; }
@@ -146,10 +166,10 @@ small { font-size: 0.8em; }
 .offer .stats { margin-top: -10px; }
 .offer:hover:not(:disabled) .sticker { transform: rotate(-5deg) scale(1.06); }
 .offer.sel { background: #fff; border-color: #fff; transform: translateY(-4px); }
-/* Tiers read as the colour of the backing: plain, blue, violet, gold, red */
+/* Tiers read as the colour of the backing: plain, blue, violet, gold */
 .offer.tier-2 { background: #b9e0ff; border-color: #6db5f2; } .offer.tier-3 { background: #d9c9ff; border-color: #a283ee; }
-.offer.tier-4 { background: #ffe08a; border-color: #e5a800; } .offer.tier-5 { background: #ffb3a8; border-color: #ff4a3d; }
-.unit .shade.tier-2 { background: #3f9df0; } .unit .shade.tier-3 { background: #8a5cf0; } .unit .shade.tier-4 { background: #ffb700; } .unit .shade.tier-5 { background: #ff4a3d; }
+.offer.tier-4 { background: #ffe08a; border-color: #e5a800; }
+.unit .shade.tier-2 { background: #3f9df0; } .unit .shade.tier-3 { background: #8a5cf0; } .unit .shade.tier-4 { background: #ffb700; }
 .offer.poor .sticker { opacity: 0.5; }
 .offer.gone .sticker, .offer.gone .stats { opacity: 0; }
 .offer.empty { opacity: 0.6; }
@@ -188,6 +208,7 @@ small { font-size: 0.8em; }
 .who { display: inline-flex; align-items: center; gap: 4px; padding: 3px 13px 3px 5px; min-height: 48px; background: #fff; border-radius: 15px; font: 400 17px/1.05 var(--display); }
 .who .sticker { width: 44px; flex: none; }
 .who.foe { padding: 3px 5px 3px 13px; text-align: right; }
+.who small { display: block; font: 600 12px/1.2 "Gabarito Variable", sans-serif; opacity: 0.75; }
 .who.boss { background: var(--ink); color: #fff; }
 .battle-tools { position: absolute; bottom: calc(var(--safe-b) + 18px); left: 0; right: 0; display: flex; justify-content: center; gap: 10px; }
 .verdict { position: absolute; inset: auto 0 0; padding: 26px 20px calc(var(--safe-b) + 24px); background: #fff; border-radius: 28px 28px 0 0; display: grid; justify-items: center; gap: 8px; text-align: center; animation: rise 420ms var(--spring) both; }
@@ -273,7 +294,7 @@ input::placeholder { color: #75709a; font-weight: 500; }
   .field { min-height: 176px; }
   .line { height: 104px; bottom: 12%; }
   .bob { max-width: 80px; }
-  .info { height: 90px; }
+  .info { height: 104px; }
   .info > .sticker { width: 50px; }
   .offer { height: 92px; }
   .offer .sticker { width: 66px; }
@@ -284,6 +305,7 @@ input::placeholder { color: #75709a; font-weight: 500; }
 }
 /* Phone held sideways: scene on the left, controls on the right */
 @media (max-height: 500px) and (orientation: landscape) {
+  .deck .book-detail { position: static; min-height: 0; }
   .shop { flex-direction: row; }
   .sheet { width: 53%; align-content: center; gap: 8px; padding: 8px 12px; }
   .hud { gap: 6px; padding-left: 8px; }

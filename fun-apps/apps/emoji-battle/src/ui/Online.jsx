@@ -7,6 +7,7 @@ import { loadMatch, saveMatch } from "../lib/store.js";
 import Battle from "./Battle.jsx";
 import { FACES, Score, VS_GOAL } from "./Couch.jsx";
 import Scene, { placeFor } from "./Scene.jsx";
+import { DeckPicker } from "./Setup.jsx";
 import Shop from "./Shop.jsx";
 import { Button, Page, Sticker } from "./bits.jsx";
 
@@ -35,7 +36,7 @@ function EmoteIn({ d, me }) {
   return show && <Sticker key={show.n} e={show.e} className="emote-in" />;
 }
 
-function Match({ code, d, me, book, onDiscover, onExit }) {
+function Match({ code, d, me, deck, book, onDiscover, onExit }) {
   const id = `${code}.${d.match}.${side(me)}`;
   const names = [d.host.name, d.guest.name];
   // Pick up from this device, else from the last team posted, else start fresh.
@@ -44,15 +45,16 @@ function Match({ code, d, me, book, onDiscover, onExit }) {
     if (saved) return saved;
     const posted = d.runs[side(me)];
     if (posted) { const run = JSON.parse(posted); return { run, viewed: run.round - 1 }; }
-    return { run: newRun(hash(`${d.seed}:${me}`)), viewed: 0 };
+    return null; // no deck yet
   });
   const [err, setErr] = useState("");
-  useEffect(() => saveMatch(id, st), [st]);
+  useEffect(() => { if (st) saveMatch(id, st); }, [st]);
+  const score = useMemo(() => tally(d, st?.viewed || 0), [d.seed, st?.viewed]);
+  if (!st) return <DeckPicker initial={deck} go="Ready" onBack={onExit} onDone={(unlocked) => setSt({ run: newRun(hash(`${d.seed}:${me}`), { unlocked }), viewed: 0 })} />;
   const { run, viewed } = st;
   const r = run.round;
   const mineIn = Boolean(d.teams[side(me) + r]);
   const bothIn = Boolean(d.teams[`h${r}`] && d.teams[`g${r}`]);
-  const score = useMemo(() => tally(d, viewed), [d.seed, viewed]);
   const post = (next) => {
     setErr("");
     net.patchLobby(code, { [`teams.${side(me)}${r}`]: next.team, [`runs.${side(me)}`]: JSON.stringify(next) }).catch(() => setErr("Couldn't send your team. Check your connection."));
@@ -80,7 +82,7 @@ function Match({ code, d, me, book, onDiscover, onExit }) {
     onRun={(next) => setSt((s) => ({ ...s, run: next }))} onFight={(next) => { setSt((s) => ({ ...s, run: next, sent: r })); post(next); }} />;
 }
 
-export default function Online({ user, book, onDiscover, onExit }) {
+export default function Online({ user, name, deck, book, onDiscover, onExit }) {
   const [code, setCode] = useState(null);
   const [d, setD] = useState(undefined);
   const [typed, setTyped] = useState("");
@@ -99,7 +101,7 @@ export default function Online({ user, book, onDiscover, onExit }) {
   if (!user) return <Page title="Online" onBack={onExit}><div className="card form"><p>Sign in to play a friend on another phone.</p><Button tone="go" className="btn-big" onClick={() => net.signIn().catch(() => setErr("Sign-in didn't finish."))}>Sign in with Google</Button>{err && <p className="error">{err}</p>}</div></Page>;
 
   const me = d ? (d.host.uid === user.uid ? 0 : d.guest?.uid === user.uid ? 1 : -1) : -1;
-  if (code && d?.guest && me >= 0) return <><Match key={`${code}.${d.match}`} code={code} d={d} me={me} book={book} onDiscover={onDiscover} onExit={() => setCode(null)} /><EmoteIn d={d} me={me} /></>;
+  if (code && d?.guest && me >= 0) return <><Match key={`${code}.${d.match}`} code={code} d={d} me={me} deck={deck} book={book} onDiscover={onDiscover} onExit={() => setCode(null)} /><EmoteIn d={d} me={me} /></>;
   if (code) {
     return <Page title="Online" onBack={() => setCode(null)}><div className="card form">
       {d === undefined ? <p>Loading…</p> : d === null ? <p>That match has closed.</p> : <>
@@ -112,8 +114,8 @@ export default function Online({ user, book, onDiscover, onExit }) {
     <Page title="Online" onBack={onExit}>
       <div className="card form">
         <p>First to {VS_GOAL} wins. You both shop at the same time.</p>
-        <Button tone="go" className="btn-big" disabled={busy} onClick={() => attempt(() => net.createLobby(user))}>New match</Button>
-        <form className="join" onSubmit={(e) => { e.preventDefault(); if (typed) attempt(() => net.joinLobby(user, typed)); }}>
+        <Button tone="go" className="btn-big" disabled={busy} onClick={() => attempt(() => net.createLobby(user, name))}>New match</Button>
+        <form className="join" onSubmit={(e) => { e.preventDefault(); if (typed) attempt(() => net.joinLobby(user, name, typed)); }}>
           <input value={typed} onChange={(e) => setTyped(net.cleanCode(e.target.value))} placeholder="Friend's code" aria-label="Friend's code" autoCapitalize="characters" autoComplete="off" />
           <button type="submit" className="btn btn-white" disabled={busy || !typed}>Join</button>
         </form>
