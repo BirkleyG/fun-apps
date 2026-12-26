@@ -267,14 +267,15 @@ npm run build
 ## Emoji Battle App
 
 An auto-battler. Each round you spend coins on emoji fighters and items, line up a team of five, and watch it fight.
-Before a run you build a deck: six of twelve archetypes (Summoner, Tank, Grower, Healer and so on), each with one starter.
-Smashing two fighters of the same tier makes one a tier up that belongs to both archetypes (🐍 + 🔥 = 🐲), adds their stats
-together and unlocks the result in that run's shop. There are four tiers and every fighter costs 3 coins. Fielding 2, 3 or 5
-points of an archetype boosts everyone in it; that matters more than tier. Unlocks reset each run; the sticker album remembers.
+Before a run you build a deck: four of twelve archetypes (Summoner, Tank, Grower, Healer and so on). Each is a line of four
+emojis that do the same thing, harder each time (🐍 🐊 🦖 🐉). Two the same evolve; two different basics make a mix that does both
+jobs and can evolve into either line. Every emoji only ever does one thing. Smashing adds both sides' stats and unlocks the result
+in that run's shop. Every fighter costs 3 coins. Fielding 2, 3 or 4 of an archetype boosts them all. On rounds 2, 4, 6 and 8 you
+pick one of three treats that bend the shop's rules. Unlocks reset each run; the sticker album remembers.
 
 Solo opponents are teams people fielded in the same round of earlier runs, picked to match the difficulty's strength. Your own
 are kept on the device; when signed in, they are shared and other players' teams are used first. If nothing fits, a house bot
-shops its way to that round. Shared teams live in `emoji-battle-lobbies` as `past-{uid}-{round}`, under the existing rules.
+shops its way to that round. Shared teams live in `emoji-battle-lobbies` as `past5-{uid}-{round}`, under the existing rules.
 Names come from a fixed list, so nobody can type one in. The daily uses one deck and house opponents so everyone gets the same.
 Modes: solo (three difficulties), a daily battle everyone shares, two players on one phone, and online.
 Only online play and cloud progress need Firebase; everything else runs without it.

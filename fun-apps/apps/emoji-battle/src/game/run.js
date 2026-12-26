@@ -1,6 +1,6 @@
 /* One player's run: team, coins and shop. Pure functions; each returns a new
    run, or null when the move is not allowed. */
-import { DEFAULT_DECK, FIGHTERS, ITEMS, THINGS, MAX_LEVEL, bestTier, bonusFor, countPack, packLevel, react } from "./data.js";
+import { DEFAULT_DECK, FIGHTERS, ITEMS, SMASH_BONUS, THINGS, TREATS, TREAT_ROUNDS, bestTier, countPack, packLevel, react } from "./data.js";
 import { makeRng } from "./rng.js";
 
 export const TEAM = 5;
@@ -10,10 +10,12 @@ export const COINS = 10;
 export const FIGHTER_COST = 3; // the same for everyone, whatever the tier
 const MAX_SAVED = 4;
 /* How often each tier turns up, by the best tier unlocked this run. */
-const ODDS = [null, [1], [64, 36], [50, 32, 18], [42, 28, 18, 12]];
+const ODDS = [null, [1], [78, 22], [67, 25, 8], [62, 25, 10, 3]];
 
-export const costOf = (id) => (THINGS[id].kind === "item" ? ITEMS[id].cost : FIGHTER_COST);
-export const sellValue = (u) => Math.min(FIGHTER_COST, FIGHTERS[u.id].tier + u.lvl - 1);
+const has = (run, treat) => run.treats.includes(treat);
+export const costOf = (id, run) => (THINGS[id].kind === "item" ? Math.max(1, ITEMS[id].cost - (has(run, "coupon") ? 1 : 0)) : FIGHTER_COST);
+export const rerollCost = (run) => (has(run, "magnet") && run.rolled < 2 ? 0 : 1);
+export const sellValue = (u) => Math.min(FIGHTER_COST, FIGHTERS[u.id].tier);
 
 const clone = (run) => ({ ...run, team: run.team.map((u) => u && { ...u }), shop: run.shop.map((o) => o && { ...o }), fx: [] });
 const withRng = (run, fn) => { const rng = makeRng(run.rng); const out = fn(rng); run.rng = rng.state; return out; };
@@ -44,31 +46,55 @@ const roll = (run) => withRng(run, (rng) => {
     if (old?.frozen) return old;
     return { id: i < FIGHTER_SLOTS ? fighter() : rng.pick(items), frozen: false };
   });
+  if (has(run, "match")) lightFire(run);
 });
 
 export function newRun(seed, extra = {}) {
-  return openShop({ seed, rng: seed, round: 0, coins: 0, nextUid: 1, team: Array(TEAM).fill(null), shop: [], unlocked: DEFAULT_DECK, saved: 0, fx: [], budget: COINS, ...extra });
+  return openShop({ seed, rng: seed, round: 0, coins: 0, nextUid: 1, team: Array(TEAM).fill(null), shop: [], unlocked: DEFAULT_DECK, saved: 0, rolled: 0, treats: [], choices: null, fx: [], budget: COINS, ...extra });
 }
 
 export function openShop(prev) {
   const run = clone(prev);
   run.round += 1;
-  run.coins = run.budget + run.saved;
+  run.coins = run.budget + run.saved + (has(run, "purse") ? 1 : 0);
   run.saved = 0;
+  run.rolled = 0;
+  if (TREAT_ROUNDS.includes(run.round)) run.choices = withRng(run, (rng) => rng.some(Object.keys(TREATS).filter((t) => !has(run, t)), 3));
   roll(run);
   return run;
 }
 
+/** Take one of the treats on offer. */
+export function pickTreat(prev, id) {
+  if (!prev.choices?.includes(id)) return null;
+  const run = clone(prev);
+  run.choices = null;
+  run.treats = [...run.treats, id];
+  if (id === "purse") run.coins += 1;
+  if (id === "match") lightFire(run);
+  return run;
+}
+function lightFire(run) {
+  if (run.shop.some((o) => o?.id === "fire")) return;
+  const i = run.shop.findLastIndex((o, k) => k >= FIGHTER_SLOTS && !o?.frozen);
+  if (i >= 0) run.shop[i] = { id: "fire", frozen: false };
+}
+
 export function closeShop(prev) {
   const run = clone(prev);
+  const front = run.team.find(Boolean);
+  if (front && has(run, "medal")) ctx(run).buff(front, 2, 3);
+  if (has(run, "photo") && run.team.every(Boolean)) run.team.forEach((u) => ctx(run).buff(u, 1, 1));
   run.team.forEach((u) => u && trigger(run, u, "end"));
   return run;
 }
 
 export function reroll(prev) {
-  if (prev.coins < 1) return null;
+  const cost = rerollCost(prev);
+  if (prev.coins < cost) return null;
   const run = clone(prev);
-  run.coins -= 1;
+  run.coins -= cost;
+  run.rolled += 1;
   roll(run);
   return run;
 }
@@ -90,36 +116,31 @@ export function sell(prev, slot) {
 }
 
 /** What dropping `id` on fighter `u` would do. */
-export function outcome(id, lvl, u) {
+export function outcome(id, u) {
   if (!u) return FIGHTERS[id] ? { t: "place" } : null;
-  if (id === u.id) return lvl < MAX_LEVEL && u.lvl < MAX_LEVEL ? { t: "level" } : null;
   const made = react(id, u.id);
   if (made) return { t: "fuse", id: made };
-  if (!ITEMS[id] || id === "fire") return null;
-  return { t: "feed" };
+  return ITEMS[id] && id !== "fire" ? { t: "feed" } : null;
 }
 
 /* Smash `a` (a fighter, or an item) into the fighter standing in `slot`.
-   Nothing is ever lost: attack and health add up, plus a bonus for a new tier,
-   and the better level and any held item carry over. */
-function smash(run, slot, a, res) {
+   Nothing is ever lost: attack and health add up, plus a bonus, and any held item carries over. */
+function smash(run, slot, a, id) {
   const u = run.team[slot];
-  const fused = res.t === "fuse";
-  const id = fused ? res.id : u.id;
   const d = FIGHTERS[id];
-  const extra = fused ? bonusFor(d.tier) : 0;
+  const extra = SMASH_BONUS + (has(run, "hammer") ? 2 : 0);
   const next = {
     uid: u.uid, id,
-    lvl: fused ? Math.max(u.lvl, a.lvl || 1) : Math.min(MAX_LEVEL, u.lvl + a.lvl),
-    atk: Math.max(d.atk, u.atk + a.atk + extra),
-    hp: Math.max(d.hp, u.hp + a.hp + extra),
+    atk: Math.max(d.atk, u.atk + a.atk) + extra,
+    hp: Math.max(d.hp, u.hp + a.hp) + extra,
     perk: u.perk || a.perk || null,
     grown: Math.max(u.grown || 0, a.grown || 0),
   };
   run.team[slot] = next;
-  const isNew = fused && !run.unlocked.includes(id);
+  const isNew = !run.unlocked.includes(id);
   if (isNew) run.unlocked = [...run.unlocked, id];
-  run.fx.push({ t: fused ? "fuse" : "level", uid: next.uid, id, isNew, from: [u.id, a.id] });
+  run.fx.push({ t: "fuse", uid: next.uid, id, isNew, from: [u.id, a.id], was: [Math.max(u.atk, a.atk), Math.max(u.hp, a.hp)], now: [next.atk, next.hp] });
+  if (has(run, "balloon")) run.team.forEach((f) => f && f !== next && ctx(run).buff(f, 1, 1));
 }
 
 function makeRoom(run, slot) {
@@ -135,18 +156,19 @@ function makeRoom(run, slot) {
 
 export function buy(prev, i, slot) {
   const offer = prev.shop[i];
-  if (!offer || prev.coins < costOf(offer.id)) return null;
+  if (!offer || prev.coins < costOf(offer.id, prev)) return null;
   const run = clone(prev);
   const target = run.team[slot];
-  const res = outcome(offer.id, 1, target);
-  run.coins -= costOf(offer.id);
+  const res = outcome(offer.id, target);
+  run.coins -= costOf(offer.id, prev);
   run.shop[i] = null;
   if (FIGHTERS[offer.id]) {
     const d = FIGHTERS[offer.id];
-    const u = { uid: run.nextUid, id: d.id, lvl: 1, atk: d.atk, hp: d.hp, perk: null };
+    const plus = has(run, "gym") ? 1 : 0;
+    const u = { uid: run.nextUid, id: d.id, atk: d.atk + plus, hp: d.hp + plus, perk: null };
     run.nextUid += 1;
-    if (res?.t === "fuse" || res?.t === "level") {
-      smash(run, slot, u, res);
+    if (res?.t === "fuse") {
+      smash(run, slot, u, res.id);
     } else {
       if (!makeRoom(run, slot)) return null;
       run.team[slot] = u;
@@ -155,11 +177,11 @@ export function buy(prev, i, slot) {
     return run;
   }
   if (!target || !res) return null;
-  if (res.t === "fuse") { smash(run, slot, ITEMS[offer.id], res); return run; }
+  if (res.t === "fuse") { smash(run, slot, ITEMS[offer.id], res.id); return run; }
   const it = ITEMS[offer.id];
   const buff = (u, a, h) => { u.atk += a; u.hp += h; run.fx.push({ t: "buff", uid: u.uid, a, h }); };
   if (it.perk) { target.perk = it.perk; run.fx.push({ t: "perk", uid: target.uid }); }
-  else buff(target, it.atk, it.hp);
+  else { const k = has(run, "spoon") ? 2 : 1; buff(target, it.atk * k, it.hp * k); }
   return run;
 }
 
@@ -168,10 +190,10 @@ export function move(prev, from, to) {
   const run = clone(prev);
   const a = run.team[from];
   const b = run.team[to];
-  const res = b && outcome(a.id, a.lvl, b);
-  if (res?.t === "fuse" || res?.t === "level") {
+  const res = b && outcome(a.id, b);
+  if (res?.t === "fuse") {
     run.team[from] = null;
-    smash(run, to, a, res);
+    smash(run, to, a, res.id);
   } else {
     run.team[to] = a;
     run.team[from] = b;

@@ -1,6 +1,6 @@
 // Balance check: node scripts/simulate.mjs [runs]
 // Plays whole runs with the bot as the player and reports how they go.
-import { ARCHETYPES, FIGHTERS, STARTERS, bestTier, countPack, packLevel } from "../src/game/data.js";
+import { ARCHETYPES, DECK_SIZE, FIGHTERS, STARTERS, bestTier, countPack, packLevel } from "../src/game/data.js";
 import { fight } from "../src/game/battle.js";
 import { newRun, openShop, closeShop } from "../src/game/run.js";
 import { botShop, opponent, LEVELS } from "../src/game/bot.js";
@@ -13,7 +13,7 @@ for (const level of Object.keys(LEVELS)) {
   const byRound = {}, unit = {}, tiers = {}, ft = {};
   for (let i = 0; i < N; i += 1) {
     const rng = makeRng(i + 1);
-    let run = newRun(1000 + i * 7919, { unlocked: rng.some(STARTERS, 6) }), wins = 0, firsts = [], hearts = LEVELS[level].hearts;
+    let run = newRun(1000 + i * 7919, { unlocked: rng.some(STARTERS, DECK_SIZE) }), wins = 0, firsts = [], hearts = LEVELS[level].hearts;
     while (wins < GOAL && hearts > 0) {
       run = closeShop(botShop(run, rng, 1));
       const r = run.round; for (let t = 2; t <= bestTier(run.unlocked); t += 1) firsts[t] ||= r;
@@ -25,7 +25,7 @@ for (const level of Object.keys(LEVELS)) {
       [[run.team, 0], [foe.team, 1]].forEach(([t, sd]) => Object.entries(countPack(t)).forEach(([a, p]) => { const k = `${ARCHETYPES[a].name}${packLevel(p)}`; unit[k] ||= [0, 0]; unit[k][1] += 1; if (f.winner === sd) unit[k][0] += 1; }));
       if (wins < GOAL && hearts > 0) run = openShop(run);
     }
-    rounds += run.round; fused += run.unlocked.length - 6; tiers[bestTier(run.unlocked)] = (tiers[bestTier(run.unlocked)] || 0) + 1; firsts.forEach((r, t) => { if (r) { ft[t] ||= []; ft[t].push(r); } }); if (wins === GOAL) crowns += 1;
+    rounds += run.round; fused += run.unlocked.length - DECK_SIZE; tiers[bestTier(run.unlocked)] = (tiers[bestTier(run.unlocked)] || 0) + 1; firsts.forEach((r, t) => { if (r) { ft[t] ||= []; ft[t].push(r); } }); if (wins === GOAL) crowns += 1;
   }
   console.log(`\n${level}: crown ${(100 * crowns / N).toFixed(0)}%  rounds ${(rounds / N).toFixed(1)}  draws ${(100 * draws / fights).toFixed(0)}%  fusions/run ${(fused / N).toFixed(1)}  events avg ${(evs / fights).toFixed(0)} max ${longest}`);
   console.log("best tier reached", JSON.stringify(tiers), " average round for tier", Object.entries(ft).map(([t, l]) => `${t}:${(l.reduce((a, b) => a + b, 0) / l.length).toFixed(1)}`).join(" "));

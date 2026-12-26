@@ -1,40 +1,29 @@
 import { useState } from "react";
-import { RECIPES, STICKERS, describe, sampleOf } from "../game/data.js";
-import { Arch, Atk, Hp, Page, Points, Sticker, Thing } from "./bits.jsx";
+import { ARCHETYPES, ARCH_IDS, FIGHTERS, LINES, MIX_IDS, STICKERS, describe, partsOf } from "../game/data.js";
+import { Arch, Atk, Hp, Level, Page, Sticker, Thing } from "./bits.jsx";
 
-const nameOf = (base) => sampleOf(base).plain || sampleOf(base).name;
-
-/** The sticker album: every smash you have found, and a nudge towards the rest. */
+/** The sticker album: the twelve lines, then every mix. */
 export default function Book({ book, onBack }) {
   const [open, setOpen] = useState(null);
-  const recipe = open && RECIPES.find((r) => r.out === open);
-  const d = open && sampleOf(open);
-  const known = open && book.includes(open);
-  const grid = (ids) => (
-    <div className="album">{ids.map((id) => {
-      const has = book.includes(id);
-      return <button type="button" key={id} className={`${has ? "has" : ""} ${open === id ? "on" : ""}`} onClick={() => setOpen(id)} aria-label={has ? nameOf(id) : "Not found yet"}><Sticker e={sampleOf(id).e} /></button>;
-    })}</div>
-  );
+  const has = (id) => FIGHTERS[id].tier === 1 || book.includes(id);
+  const d = open && FIGHTERS[open];
+  const known = open && has(open);
+  const parts = !d || d.tier === 1 ? null : d.arch.length === 2 ? partsOf(open) : Array(2).fill(LINES[d.arch[0]][d.tier - 2]);
+  const cell = (id) => <button type="button" key={id} className={`${has(id) ? "has" : ""} ${open === id ? "on" : ""}`} onClick={() => setOpen(id)} aria-label={has(id) ? FIGHTERS[id].name : "Not found yet"}><Sticker e={FIGHTERS[id].e} /></button>;
   return (
     <Page title="Sticker album" onBack={onBack} className="book">
       <div className="book-detail">
-        {!open ? <p>{book.length} of {STICKERS.length} found. Tap a blank for a hint. Unlocks reset every run, but you keep what you learn here.</p> : <>
+        {!open ? <p>{book.length} of {STICKERS.length} found. Two the same evolve along a line. Two different basics make a mix.</p> : <>
           <Sticker e={d.e} className={known ? "" : "shadow"} />
           <div>
-            <h2>{known ? nameOf(open) : "Not found yet"} {known && d.tier === 2 && <><Atk n={d.atk} /><Hp n={d.hp} /></>}</h2>
-            <p className="info-tags"><b>Tier {d.tier}</b>{known && (d.tier === 2 ? <Points of={d.points} /> : <Arch id={d.main} />)}</p>
-            {known && <p>{d.tier === 2 ? describe(open) : `${d.abs[0].t(1)} Its second archetype comes from whatever you drop on it.`}</p>}
-            {recipe.a
-              ? <div className="recipes"><span><Thing id={recipe.a} />+{known ? <Thing id={recipe.b} /> : <b>?</b>}</span></div>
-              : <p>Drop any tier {recipe.tier} on a tier {recipe.tier} <Arch id={recipe.arch} />{d.tier === 3 && ". What you drop decides which of two you get"}.</p>}
+            <h2>{known ? d.name : "Not found yet"} <Level n={d.tier} />{known && <><Atk n={d.atk} /><Hp n={d.hp} /></>}</h2>
+            {known && <p>{describe(open)}</p>}
+            {parts && <div className="recipes"><span><Thing id={parts[0]} className={has(parts[0]) ? "" : "shadow"} />+{known || d.arch.length === 1 ? <Thing id={parts[1]} className={has(parts[1]) ? "" : "shadow"} /> : <b>?</b>}</span></div>}
           </div>
         </>}
       </div>
-      {[2, 3, 4].map((tier) => {
-        const ids = STICKERS.filter((id) => sampleOf(id).tier === tier);
-        return <section key={tier}><h2 className="book-head">Tier {tier} <small>{ids.filter((id) => book.includes(id)).length}/{ids.length}</small></h2>{grid(ids)}</section>;
-      })}
+      <section><h2 className="book-head">Evolve</h2><div className="lines">{ARCH_IDS.map((a) => <div key={a}><Arch id={a} /><div className="album">{LINES[a].map(cell)}</div></div>)}</div></section>
+      <section><h2 className="book-head">Mixes <small>{MIX_IDS.filter(has).length}/{MIX_IDS.length}</small></h2><div className="album">{MIX_IDS.map(cell)}</div></section>
     </Page>
   );
 }

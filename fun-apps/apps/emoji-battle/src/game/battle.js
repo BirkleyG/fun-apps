@@ -18,17 +18,17 @@ export function fight(teamA, teamB, seed) {
   const emit = (ev) => { if (!grouping) groupId += 1; events.push({ ...ev, g: groupId }); };
 
   const spawn = (side, d) => ({
-    uid: (uid += 1), side, id: d.id, lvl: d.lvl || 1, atk: d.atk, hp: d.hp, maxHp: d.hp,
+    uid: (uid += 1), side, id: d.id, atk: d.atk, hp: d.hp, maxHp: d.hp,
     perk: d.perk || null, shield: d.perk === "shield", poison: 0, dead: false,
   });
   const line = [teamA, teamB].map((team, side) => team.filter(Boolean).map((d) => spawn(side, d)));
-  const snap = (u) => ({ uid: u.uid, side: u.side, id: u.id, lvl: u.lvl, atk: u.atk, hp: u.hp, perk: u.perk, shield: u.shield });
+  const snap = (u) => ({ uid: u.uid, side: u.side, id: u.id, atk: u.atk, hp: u.hp, perk: u.perk, shield: u.shield });
   const opening = line.map((l) => l.map(snap));
 
   // Archetype boosts are set by the team you walk in with and last the whole fight.
   const packs = [teamA, teamB].map(countPack);
   const boost = (side, arch) => packLevel(packs[side][arch] || 0);
-  line.flat().forEach((u) => { const ab = FIGHTERS[u.id].abs.find((a) => a.on === "armor"); if (ab) u.armor = ab.n(u.lvl, boost(u.side, ab.arch)); });
+  line.flat().forEach((u) => { const ab = FIGHTERS[u.id].abs.find((a) => a.on === "armor"); if (ab) u.armor = ab.n(boost(u.side, ab.arch)); });
 
   const alive = (u) => u && !u.dead && u.hp > 0;
   const x = {

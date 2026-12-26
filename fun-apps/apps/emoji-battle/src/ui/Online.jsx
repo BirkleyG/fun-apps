@@ -50,7 +50,7 @@ function Match({ code, d, me, deck, book, onDiscover, onExit }) {
   const [err, setErr] = useState("");
   useEffect(() => { if (st) saveMatch(id, st); }, [st]);
   const score = useMemo(() => tally(d, st?.viewed || 0), [d.seed, st?.viewed]);
-  if (!st) return <DeckPicker initial={deck} go="Ready" onBack={onExit} onDone={(unlocked) => setSt({ run: newRun(hash(`${d.seed}:${me}`), { unlocked }), viewed: 0 })} />;
+  if (!st) return <DeckPicker initial={deck} book={book} go="Ready" onBack={onExit} onDone={(unlocked) => setSt({ run: newRun(hash(`${d.seed}:${me}`), { unlocked }), viewed: 0 })} />;
   const { run, viewed } = st;
   const r = run.round;
   const mineIn = Boolean(d.teams[side(me) + r]);

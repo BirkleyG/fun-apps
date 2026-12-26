@@ -10,11 +10,11 @@ const whole = (n, max) => Number.isInteger(n) && n >= 1 && n <= max;
 export function readTeam(raw) {
   if (!Array.isArray(raw) || raw.length > TEAM) return null;
   const team = raw.filter(Boolean).map((u, i) => (
-    FIGHTERS[u.id]?.tier > 0 && whole(u.lvl, 3) && whole(u.atk, 999) && whole(u.hp, 999)
-      ? { uid: i + 1, id: u.id, lvl: u.lvl, atk: u.atk, hp: u.hp, perk: ["shield", "skull"].includes(u.perk) ? u.perk : null } : null));
+    FIGHTERS[u.id]?.tier > 0 && whole(u.atk, 999) && whole(u.hp, 999)
+      ? { uid: i + 1, id: u.id, atk: u.atk, hp: u.hp, perk: ["shield", "skull"].includes(u.perk) ? u.perk : null } : null));
   return team.length && team.every(Boolean) ? [...team, ...Array(TEAM - team.length).fill(null)] : null;
 }
-export const packTeam = (team) => team.filter(Boolean).map(({ id, lvl, atk, hp, perk }) => ({ id, lvl, atk, hp, perk: perk || null }));
+export const packTeam = (team) => team.filter(Boolean).map(({ id, atk, hp, perk }) => ({ id, atk, hp, perk: perk || null }));
 
 /* `pool` is [{ key, name, team, own }]. The house opponent for this round sets how
    strong the fight should be; any past team close to that can stand in for it,

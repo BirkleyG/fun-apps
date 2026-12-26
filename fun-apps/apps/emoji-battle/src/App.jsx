@@ -26,13 +26,12 @@ function coachFor(run) {
   const n = run.team.filter(Boolean).length;
   if (run.round === 1) {
     if (!n) return "Drag a fighter up to your team. Or tap it, then tap a spot.";
-    if (run.unlocked.length <= 6 && run.shop.some((o) => o?.id === "fire") && run.coins >= 3) return "See the spark on Fire? Drop it on the snake and find out.";
-    if (run.coins >= 3) return "Keep shopping. The fighter on the right goes first, so make it a tough one.";
-    return "Out of coins? Hit Fight! Your team battles on its own.";
+    if (run.unlocked.length <= DECK_SIZE && run.coins >= 3 && run.team.some((u) => u && run.shop.some((o) => o?.id === u.id))) return "Two the same evolve! Drop the twin with the spark on its match.";
+    if (run.coins >= 3) return "Now try two different ones. They make a mix that does both jobs.";
+    return "The one on the right fights first. Hit Fight! and your team battles on its own.";
   }
-  if (run.round === 2) return "The tags up top count your archetypes. Two of a kind is the first boost, so build around a few.";
-  if (run.round === 3) return "What you smash can now turn up in the shop. Smash two of the same tier to climb another.";
-  if (run.round === 4) return "Two of the same emoji level up. Nothing is lost: stats always add together.";
+  if (run.round === 3) return "Whatever you make can now turn up in the shop. Evolve it again to go bigger.";
+  if (run.round === 4) return "The tags up top count your archetypes. Two of a kind boosts them all.";
   if (run.round === 5) return "Like something you can't afford? Tap it and freeze it for next round.";
   return null;
 }
@@ -41,14 +40,14 @@ function startSolo(mode, level, deck, first) {
   const seed = mode === "daily" ? hash(`daily:${today()}`) : randomSeed();
   // The daily hands everyone the same deck, shop and opponents.
   const run = newRun(seed, { unlocked: mode === "daily" ? makeRng(seed).some(STARTERS, DECK_SIZE) : deck });
-  if (first && deck.includes("snake")) { run.shop[0] = { id: "snake", frozen: false }; run.shop[4] = { id: "fire", frozen: false }; }
+  if (first) run.shop = run.shop.map((o, i) => (i < 2 ? { id: deck[0], frozen: false } : i === 2 ? { id: deck[1], frozen: false } : o));
   return { mode, level, seed, day: mode === "daily" ? today() : null, run, wins: 0, hearts: LEVELS[level].hearts, hist: [], met: [], phase: "shop" };
 }
 
 function Menu({ me, profile, user, game, onStart, onResume, go, onMute }) {
   const [level, setLevel] = useState(profile.runs ? "normal" : "chill");
   const [demo, setDemo] = useState(0);
-  const demos = [["🐍", "🔥", "🐲"], ["🐶", "🐝", "🐻"], ["🐢", "🦔", "🦀"], ["👻", "🔥", "🎃"], ["🐣", "🐸", "🦆"], ["🐝", "🐢", "🐞"]];
+  const demos = [["🐍", "🐍", "🐊"], ["🐶", "🐝", "🥁"], ["🐊", "🐊", "🦖"], ["🐢", "🐸", "🦞"], ["🦖", "🦖", "🐉"], ["👻", "🐮", "👼"]];
   useEffect(() => { const t = setInterval(() => setDemo((d) => (d + 1) % demos.length), 2600); return () => clearInterval(t); }, []);
   const [a, b, c] = demos[demo];
   const daily = profile.daily[today()];
@@ -87,7 +86,7 @@ function Menu({ me, profile, user, game, onStart, onResume, go, onMute }) {
           {!game && <Button onClick={() => onStart("daily", "normal")}><Sticker e="📅" />Daily{daily && <small>{daily.wins} wins</small>}</Button>}
           <Button onClick={() => go("couch")}><Sticker e="🛋️" />Same phone</Button>
           {net.online && <Button onClick={() => go("online")}><Sticker e="🌐" />Online</Button>}
-          <Button onClick={() => go("book")}><Sticker e="📒" />Album<small>{profile.stickers.length}/{STICKERS.length}</small></Button>
+          <Button onClick={() => go("book")}><Sticker e="📒" />Album<small>{profile.album.length}/{STICKERS.length}</small></Button>
         </div>
       </div>
     </div>
@@ -141,7 +140,7 @@ export default function App() {
   }, [user]);
   useEffect(() => { if (user && synced.current) net.pushProfile(user.uid, profile).catch(() => undefined); }, [user, profile]);
 
-  const discover = useCallback((id) => setProfile((p) => (p.stickers.includes(id) ? p : { ...p, stickers: [...p.stickers, id] })), []);
+  const discover = useCallback((id) => setProfile((p) => (p.album.includes(id) ? p : { ...p, album: [...p.album, id] })), []);
   const [picking, setPicking] = useState(null); // difficulty waiting for a deck
   const start = (mode, level) => {
     if (mode === "daily") { setGame(startSolo(mode, level)); setScreen("solo"); } else { setPicking(level); setScreen("deck"); }
@@ -189,10 +188,10 @@ export default function App() {
 
   if (!me) return <NamePicker onPick={(name) => setProfile((p) => ({ ...p, name }))} />;
   if (screen === "name") return <NamePicker current={me.name} onBack={() => setScreen("menu")} onPick={(name) => { setProfile((p) => ({ ...p, name })); setScreen("menu"); }} />;
-  if (screen === "deck") return <DeckPicker key={picking} initial={profile.deck} onBack={() => setScreen("menu")} onDone={withDeck} />;
-  if (screen === "book") return <Book book={profile.stickers} onBack={() => setScreen("menu")} />;
-  if (screen === "couch") return <Couch book={profile.stickers} onDiscover={discover} onExit={() => setScreen("menu")} />;
-  if (screen === "online") return <Online user={user} name={me.name} deck={profile.deck} book={profile.stickers} onDiscover={discover} onExit={() => setScreen("menu")} />;
+  if (screen === "deck") return <DeckPicker key={picking} book={profile.album} initial={profile.deck} onBack={() => setScreen("menu")} onDone={withDeck} />;
+  if (screen === "book") return <Book book={profile.album} onBack={() => setScreen("menu")} />;
+  if (screen === "couch") return <Couch book={profile.album} onDiscover={discover} onExit={() => setScreen("menu")} />;
+  if (screen === "online") return <Online user={user} name={me.name} deck={profile.deck} book={profile.album} onDiscover={discover} onExit={() => setScreen("menu")} />;
   if (screen === "solo" && game) {
     if (game.phase === "over") return <GameOver game={game} best={profile.daily[game.day]} onAgain={() => start(game.mode, game.level)} onMenu={() => { setGame(null); setScreen("menu"); }} />;
     if (game.phase === "battle") {
@@ -206,7 +205,7 @@ export default function App() {
     }
     const hud = <><Hearts n={game.hearts} of={LEVELS[game.level].hearts} /><span className="wins" aria-label={`${game.wins} of ${GOAL} wins`}>👑 {game.wins}/{GOAL}</span></>;
     return (
-      <Shop key={game.run.round} run={game.run} onRun={(run) => setGame((g) => ({ ...g, run }))} hud={hud} book={profile.stickers} onDiscover={discover} onQuit={() => setScreen("menu")}
+      <Shop key={game.run.round} run={game.run} onRun={(run) => setGame((g) => ({ ...g, run }))} hud={hud} book={profile.album} onDiscover={discover} onQuit={() => setScreen("menu")}
         coach={profile.runs === 0 ? coachFor(game.run) : null}
         onFight={meet} />
     );

@@ -21,7 +21,7 @@ export default function Couch({ book, onDiscover, onExit }) {
   const [decks, setDecks] = useState(null); // null until the names are settled
   if (!m && decks) {
     const who = decks.length;
-    return <DeckPicker key={who} title={`${names[who]}'s deck`} go={who ? "Start" : "Next"} onBack={() => setDecks(who ? [] : null)}
+    return <DeckPicker key={who} book={book} title={`${names[who]}'s deck`} go={who ? "Start" : "Next"} onBack={() => setDecks(who ? [] : null)}
       onDone={(d) => { if (who) setM(fresh(names, [...decks, d])); else setDecks([d]); }} />;
   }
   if (!m) {

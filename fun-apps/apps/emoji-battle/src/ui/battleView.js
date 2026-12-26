@@ -2,6 +2,8 @@ import { FIGHTERS } from "../game/data.js";
 import { stickerCanvas } from "../lib/sprites.js";
 import { play } from "../lib/audio.js";
 
+const GROW = [0.72, 0.86, 1, 1.13, 1.28]; // higher forms stand bigger
+const GLOW = [null, null, null, "255,240,170", "255,190,40"];
 const PERK = { shield: "🛡️", skull: "💀" };
 const INK = "#1c1440";
 const out = (t) => 1 - (1 - t) ** 3;
@@ -32,7 +34,7 @@ export default class BattleView {
   destroy() { this.dead = true; cancelAnimationFrame(this.raf); this.ro.disconnect(); }
   left(u) { return u.side === this.mine; }
   make(u) {
-    const v = { ...u, e: FIGHTERS[u.id].e, x: 0, y: 0, size: 60, ox: 0, oy: 0, rot: 0, sx: 1, sy: 1, pop: 1, flash: 0, phase: Math.random() * 6 };
+    const v = { ...u, e: FIGHTERS[u.id].e, tier: FIGHTERS[u.id].tier, x: 0, y: 0, size: 60, ox: 0, oy: 0, rot: 0, sx: 1, sy: 1, pop: 1, flash: 0, phase: Math.random() * 6 };
     this.units.set(u.uid, v);
     return v;
   }
@@ -125,12 +127,18 @@ export default class BattleView {
   }
   unit(u, t) {
     const { g } = this;
-    const s = u.size * 1.34;
+    const s = u.size * 1.34 * GROW[u.tier];
     const idle = u.out ? 0 : Math.sin(t / 300 + u.phase);
     g.save();
     g.translate(u.x + u.ox, u.y + u.oy + u.size * 0.42);
     g.rotate(u.rot);
     g.scale(u.pop * u.sx * (1 - idle * 0.018), u.pop * u.sy * (1 + idle * 0.03));
+    if (GLOW[u.tier]) {
+      const r = s * (0.66 + 0.04 * Math.sin(t / 240 + u.phase));
+      const gl = g.createRadialGradient(0, -s * 0.36, r * 0.3, 0, -s * 0.36, r);
+      gl.addColorStop(0, `rgba(${GLOW[u.tier]},.9)`); gl.addColorStop(1, `rgba(${GLOW[u.tier]},0)`);
+      g.fillStyle = gl; g.beginPath(); g.arc(0, -s * 0.36, r, 0, 7); g.fill();
+    }
     g.save();
     if (this.left(u)) g.scale(-1, 1);
     const img = stickerCanvas(u.e);
@@ -153,7 +161,7 @@ export default class BattleView {
       g.beginPath(); g.arc(x, y, r * 0.8, 0, 7); g.fillStyle = "#7a35c9"; g.fill(); g.lineWidth = 3; g.strokeStyle = "#fff"; g.stroke();
       g.fillStyle = "#fff"; g.font = `${r}px ${FONT}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(u.poison, x, y + 1);
     }
-    if (u.lvl > 1) this.label("★".repeat(u.lvl), u.x + u.ox, u.y + u.oy - u.size * 0.62, r * 0.95, "#e08a00");
+    if (u.tier > 1) this.label("★".repeat(u.tier - 1), u.x + u.ox, u.y + u.oy - u.size * (0.62 + (u.tier - 2) * 0.13), r * 0.95, "#e08a00");
     if (u.perk && !(u.perk === "shield" && !u.shield)) g.drawImage(stickerCanvas(PERK[u.perk]), u.x + u.ox + gap * 0.7, u.y + u.oy - u.size * 0.55, r * 2, r * 2);
   }
   numbers(u) {
