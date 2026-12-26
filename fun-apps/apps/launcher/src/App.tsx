@@ -182,9 +182,9 @@ function Launcher() {
     },
     {
       title: "Emoji Battle",
-      subtitle: "Fast strategy battles with decks, lobbies, and sharp turn feedback.",
+      subtitle: "Smash emojis together, build a team, and send it into battle.",
       signal: "EB",
-      meta: "Arcade tactics",
+      meta: "Auto-battler",
       href: getEmojiBattleUrl(),
       accent: "#ffd23f",
     },

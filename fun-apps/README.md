@@ -266,6 +266,16 @@ npm run build
 
 ## Emoji Battle App
 
+An auto-battler. Each round you spend coins on emoji fighters and items, line up a team of five, and watch it fight.
+Certain pairs smash into something new (🐍 + 🔥 = 🐲); every new one is kept in the sticker album.
+Modes: solo (three difficulties), a daily battle everyone shares, two players on one phone, and online.
+Only online play and cloud progress need Firebase; everything else runs without it.
+
+- `src/game/data.js`: fighters, items and recipes. Add or tweak things here.
+- `src/game/battle.js`, `run.js`, `bot.js`: fight rules, shop rules, opponents. No UI in these.
+- `npm run check`: plays thousands of random fights and shop turns looking for broken states.
+- `npm run simulate`: reports win rates by round and by fighter. Run it after changing numbers.
+
 ### Firebase Setup
 
 Emoji Battle uses Firebase Authentication (Google) + Firestore and should use the same shared `fun-apps` Firebase project.
