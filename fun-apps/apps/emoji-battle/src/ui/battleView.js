@@ -2,7 +2,7 @@ import { FIGHTERS } from "../game/data.js";
 import { stickerCanvas } from "../lib/sprites.js";
 import { play } from "../lib/audio.js";
 
-const PERK = { bolt: "⚡", moon: "🌙", shield: "🛡️", skull: "💀" };
+const PERK = { shield: "🛡️", skull: "💀" };
 const INK = "#1c1440";
 const out = (t) => 1 - (1 - t) ** 3;
 const inn = (t) => t * t * t;
@@ -32,7 +32,7 @@ export default class BattleView {
   destroy() { this.dead = true; cancelAnimationFrame(this.raf); this.ro.disconnect(); }
   left(u) { return u.side === this.mine; }
   make(u) {
-    const v = { ...u, e: FIGHTERS[u.id].e, x: 0, y: 0, size: 60, ox: 0, oy: 0, rot: 0, sx: 1, sy: 1, pop: 1, flash: 0, frozen: 0, phase: Math.random() * 6 };
+    const v = { ...u, e: FIGHTERS[u.id].e, x: 0, y: 0, size: 60, ox: 0, oy: 0, rot: 0, sx: 1, sy: 1, pop: 1, flash: 0, phase: Math.random() * 6 };
     this.units.set(u.uid, v);
     return v;
   }
@@ -126,7 +126,7 @@ export default class BattleView {
   unit(u, t) {
     const { g } = this;
     const s = u.size * 1.34;
-    const idle = u.out || u.frozen ? 0 : Math.sin(t / 300 + u.phase);
+    const idle = u.out ? 0 : Math.sin(t / 300 + u.phase);
     g.save();
     g.translate(u.x + u.ox, u.y + u.oy + u.size * 0.42);
     g.rotate(u.rot);
@@ -138,10 +138,6 @@ export default class BattleView {
     if (u.flash > 0) { g.globalAlpha = u.flash; g.filter = "brightness(0) invert(1)"; g.drawImage(img, -s / 2, -s * 0.84, s, s); g.filter = "none"; g.globalAlpha = 1; }
     g.restore();
     const mid = -s * 0.34;
-    if (u.frozen > 0) {
-      g.fillStyle = "rgba(120,205,255,.55)"; g.strokeStyle = "#fff"; g.lineWidth = 3;
-      g.beginPath(); g.roundRect(-s * 0.4, mid - s * 0.4, s * 0.8, s * 0.8, s * 0.12); g.fill(); g.stroke();
-    }
     if (u.shield) {
       g.fillStyle = "rgba(90,170,255,.2)"; g.strokeStyle = "#eaf6ff"; g.lineWidth = 3.5;
       g.beginPath(); g.arc(0, mid, s * 0.46, 0, 7); g.fill(); g.stroke();
@@ -237,19 +233,18 @@ export default class BattleView {
   }
 
   async clash(evs) {
-    const { a, b, on } = evs[0];
+    const { a, b } = evs[0];
     const pair = [this.U(a), this.U(b)];
     const hits = evs.slice(1);
     const worst = Math.max(0, ...hits.map((h) => h.n || 0));
     const big = worst >= 10;
     const lunge = pair.map((u) => { const dir = this.left(u) ? 1 : -1; return { u, dir, far: this.W / 2 - dir * u.size * 0.34 - u.x }; });
-    await this.tween(150, (p) => lunge.forEach(({ u, dir }, i) => { if (on[i]) { u.ox = -dir * 20 * p; u.rot = -dir * 0.2 * p; u.sx = 1 - 0.1 * p; } }), out);
-    await this.tween(110, (p) => lunge.forEach(({ u, dir, far }, i) => { if (on[i]) { u.ox = -dir * 20 + (far + dir * 20) * p; u.rot = dir * (0.34 * p - 0.2); u.sx = 1 + 0.16 * p; } }), inn);
+    await this.tween(150, (p) => lunge.forEach(({ u, dir }) => { u.ox = -dir * 20 * p; u.rot = -dir * 0.2 * p; u.sx = 1 - 0.1 * p; }), out);
+    await this.tween(110, (p) => lunge.forEach(({ u, dir, far }) => { u.ox = -dir * 20 + (far + dir * 20) * p; u.rot = dir * (0.34 * p - 0.2); u.sx = 1 + 0.16 * p; }), inn);
     if (!this.fast) { this.sound(big ? "big" : "hit"); this.stop = big ? 95 : 50; if (!this.calm) this.shake = big ? 20 : 8; }
     this.spray(this.W / 2, pair[0].y, big ? 14 : 7, ["#fff", "#ffe98a"], { star: true, v: big ? 10 : 7, r: big ? 15 : 10 });
     hits.forEach((h) => this.applyHit(h, big));
     const froms = pair.map((u) => u.ox);
-    this.units.forEach((u) => { const i = pair.indexOf(u); if (i >= 0 && !on[i] && u.frozen) u.frozen -= 1; });
     await this.tween(210, (p) => pair.forEach((u, i) => { u.ox = froms[i] * (1 - p); }), out);
     await this.wait(120);
   }
@@ -271,8 +266,6 @@ export default class BattleView {
         this.say(u, bad ? `${ev.a} attack` : `+${ev.a}/+${ev.h}`, bad ? "#6a4bd8" : "#0c8f5f", 23);
         await this.tween(200, (p) => { u.pop = 1 + Math.sin(p * Math.PI) * (bad ? -0.16 : 0.2); }); await this.wait(90); break;
       }
-      case "shield": u.shield = true; this.sound("block"); await this.tween(180, (p) => { u.pop = 1 + Math.sin(p * Math.PI) * 0.14; }); break;
-      case "freeze": u.frozen += 1; this.sound("block"); this.say(u, "Frozen", "#1a7fd4", 22); await this.wait(260); break;
       case "ko": {
         this.sound("ko");
         const dir = this.left(u) ? -1 : 1;

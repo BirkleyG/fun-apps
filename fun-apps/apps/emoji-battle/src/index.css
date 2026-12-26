@@ -117,7 +117,7 @@ small { font-size: 0.8em; }
 /* The shop is the backing sheet stickers get peeled from */
 .sheet { position: relative; background: repeating-linear-gradient(-45deg, var(--backing) 0 16px, var(--backing-2) 16px 32px); padding: 10px 12px calc(var(--safe-b) + 16px); display: grid; gap: 10px; }
 .sheet > * { width: 100%; max-width: 760px; margin: 0 auto; }
-.info { display: flex; align-items: center; gap: 8px; height: 82px; padding: 6px 12px; background: #fff; border-radius: 18px; }
+.info { display: flex; align-items: center; gap: 8px; height: 96px; padding: 6px 12px; background: #fff; border-radius: 18px; }
 .info > .sticker { width: 60px; margin-left: -6px; flex: none; }
 .info-body { flex: 1; min-width: 0; }
 .info h2 { font-size: 19px; display: flex; align-items: baseline; gap: 6px; }
@@ -125,6 +125,17 @@ small { font-size: 0.8em; }
 .info p { font-size: 15px; line-height: 1.22; margin-top: 2px; }
 .info .info-text { margin: 0 auto; text-align: center; font-weight: 600; font-size: 16px; text-wrap: balance; }
 .info.warn { background: var(--yellow); }
+.info.good { background: #9be7b4; }
+.info-tags { display: flex; align-items: center; gap: 4px; font-size: 13px; line-height: 1.2; margin: 1px 0; }
+.info .info-body p { font-size: 14px; line-height: 1.16; }
+.info-tags b { font-weight: 700; }
+.fam { display: inline-block; padding: 1px 7px 2px; border-radius: 7px; font: 700 13px/1.25 "Gabarito Variable", sans-serif; color: var(--ink); }
+.fam-bite { background: #ffb39e; } .fam-shell { background: #a9d8ff; } .fam-grow { background: #b4e88a; }
+.fam-spook { background: #d4c2ff; } .fam-fury { background: #ffcf66; } .fam-team { background: #ffbfe0; }
+.pool { width: 100%; text-align: center; }
+.pool p { margin: 0; }
+.pool > div { display: flex; justify-content: center; }
+.pool .sticker { width: 34px; margin: 0 -2px; min-width: 0; }
 .nudge { display: flex; gap: 6px; }
 .nudge .btn { --lip: var(--line); --face: var(--backing); width: 38px; font-size: 24px; }
 .offers { display: grid; grid-template-columns: repeat(12, 1fr); gap: 8px; }
@@ -135,6 +146,10 @@ small { font-size: 0.8em; }
 .offer .stats { margin-top: -10px; }
 .offer:hover:not(:disabled) .sticker { transform: rotate(-5deg) scale(1.06); }
 .offer.sel { background: #fff; border-color: #fff; transform: translateY(-4px); }
+/* Tiers read as the colour of the backing: plain, blue, violet, gold, red */
+.offer.tier-2 { background: #b9e0ff; border-color: #6db5f2; } .offer.tier-3 { background: #d9c9ff; border-color: #a283ee; }
+.offer.tier-4 { background: #ffe08a; border-color: #e5a800; } .offer.tier-5 { background: #ffb3a8; border-color: #ff4a3d; }
+.unit .shade.tier-2 { background: #3f9df0; } .unit .shade.tier-3 { background: #8a5cf0; } .unit .shade.tier-4 { background: #ffb700; } .unit .shade.tier-5 { background: #ff4a3d; }
 .offer.poor .sticker { opacity: 0.5; }
 .offer.gone .sticker, .offer.gone .stats { opacity: 0; }
 .offer.empty { opacity: 0.6; }
@@ -161,6 +176,9 @@ small { font-size: 0.8em; }
 .reveal-new { background: var(--red); color: #fff; font: 400 20px/1 var(--display); padding: 9px 15px; border-radius: 12px; transform: rotate(-3deg); }
 .reveal-name { font: 400 44px/1 var(--display); margin-top: 8px; }
 .reveal-text { font-size: 18px; font-weight: 600; max-width: 22em; text-wrap: balance; }
+.reveal-tier { display: flex; align-items: center; gap: 5px; font-weight: 700; font-size: 17px; }
+.reveal-pool { max-width: 24em; font-weight: 600; text-wrap: balance; }
+.reveal-pool .sticker { display: inline-block; width: 34px; vertical-align: middle; }
 .reveal-go { margin-top: 22px; font-weight: 600; opacity: 0.7; }
 
 /* ---- Battle ---- */
@@ -218,6 +236,9 @@ input::placeholder { color: #75709a; font-weight: 500; }
 .recipes span { display: inline-flex; align-items: center; }
 .recipes .sticker { width: 38px; }
 .recipes b { font-weight: 400; padding: 0 9px; }
+.by-fam { gap: 5px; }
+.by-fam small { font: 600 14px "Gabarito Variable", sans-serif; }
+.book-head { margin-bottom: 8px; }
 .album { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
 .album button { border-radius: 18px; border: 2px dashed var(--line); padding: 3px; }
 .album button:not(.has) .sticker { filter: brightness(0) opacity(0.14); }
@@ -252,8 +273,7 @@ input::placeholder { color: #75709a; font-weight: 500; }
   .field { min-height: 176px; }
   .line { height: 104px; bottom: 12%; }
   .bob { max-width: 80px; }
-  .info { height: 70px; }
-  .info p { font-size: 14px; }
+  .info { height: 90px; }
   .info > .sticker { width: 50px; }
   .offer { height: 92px; }
   .offer .sticker { width: 66px; }

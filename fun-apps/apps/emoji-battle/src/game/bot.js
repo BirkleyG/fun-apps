@@ -3,7 +3,7 @@ import { FIGHTERS, ITEMS } from "./data.js";
 import { makeRng, hash } from "./rng.js";
 import * as R from "./run.js";
 
-const power = (u) => u.atk * 1.1 + u.hp + (FIGHTERS[u.id].ab ? 2 * u.lvl : 0) + (FIGHTERS[u.id].tier === 0 ? 2 : 0) + (u.perk ? 2.5 : 0);
+const power = (u) => u.atk * 1.1 + u.hp + 2 * 1.8 ** (FIGHTERS[u.id].tier - 1) * (1 + u.lvl) + (u.perk ? 3 + u.atk * 0.2 : 0);
 const total = (run) => run.team.reduce((n, u) => n + (u ? power(u) : 0), 0);
 
 function options(run) {
@@ -46,17 +46,17 @@ export function botShop(run, rng, sloppy = 0) {
 }
 
 // Sturdy fighters lead; helpers and hangers-on stay behind them.
-const SUPPORT = ["ahead", "friendFaint", "end", "begin", "fused"];
+const SUPPORT = ["grow", "team"];
 function arrange(run) {
-  const score = (u) => u.hp + u.atk * 0.5 - (SUPPORT.includes(FIGHTERS[u.id].ab?.on) ? 6 : 0);
+  const score = (u) => u.hp + u.atk * 0.5 - (SUPPORT.includes(FIGHTERS[u.id].fams[0]) ? 2 * FIGHTERS[u.id].tier : 0);
   const team = run.team.filter(Boolean).sort((a, b) => score(b) - score(a));
   return { ...run, team: [...team, ...Array(R.TEAM - team.length).fill(null)] };
 }
 
 export const LEVELS = {
-  chill: { name: "Chill", e: "🧊", budget: 7, sloppy: 3, hearts: 5 },
-  normal: { name: "Normal", e: "🙂", budget: 9, sloppy: 1.5, hearts: 4 },
-  spicy: { name: "Spicy", e: "🌶️", budget: 11, sloppy: 0.5, hearts: 3 },
+  chill: { name: "Chill", e: "🧊", budget: 8.5, sloppy: 3, hearts: 4 },
+  normal: { name: "Normal", e: "🙂", budget: 10, sloppy: 2, hearts: 4 },
+  spicy: { name: "Spicy", e: "🌶️", budget: 12, sloppy: 0.5, hearts: 3 },
 };
 
 const PEOPLE = [
@@ -65,16 +65,17 @@ const PEOPLE = [
   ["🚦", "Every Red Light"], ["🐌", "Slow Wi-Fi"], ["🧻", "The Last Square"], ["🪴", "Dying Houseplant"], ["🎷", "Upstairs Neighbour"],
   ["📱", "The Algorithm"], ["🥑", "Unripe Avocado"], ["🦷", "The Dentist"], ["⏰", "Monday Morning"], ["🧇", "Breakfast Dave"],
 ];
-const BOSSES = [["🗿", "Big Stone Guy"], ["🌚", "The Moon"], ["🦠", "Something Going Around"], ["🧑‍⚖️", "The HOA"], ["🎩", "Your Landlord"]];
+const BOSSES = [["🌚", "The Moon"], ["🦠", "Something Going Around"], ["🧑‍⚖️", "The HOA"], ["🎩", "Your Landlord"]];
 
 /** The opponent for a round, built by shopping its way there from round one. */
 export function opponent(seed, round, level, boss) {
   const s = hash(`${seed}:${round}:${level}`);
   const rng = makeRng(s);
   const { budget, sloppy } = LEVELS[level];
-  let run = R.newRun(s, { budget: Math.min(budget, 10) });
+  let run = R.newRun(s, { budget: Math.min(Math.floor(budget), 10) });
   for (let r = 1; ; r += 1) {
-    if (r === 3) run = { ...run, budget: budget + (boss ? 1 : 0) }; // everyone starts level
+    // Nobody opens with more than you; a half coin means an extra one every other round.
+    if (r >= 2) run = { ...run, budget: Math.floor(budget + (r % 2 ? 0.5 : 0)) + (boss ? 1 : 0) };
     run = botShop(run, rng, sloppy);
     run = R.closeShop(run);
     if (r >= round) break;

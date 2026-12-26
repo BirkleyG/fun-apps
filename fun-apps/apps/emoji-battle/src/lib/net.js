@@ -62,7 +62,7 @@ export async function createLobby(user) {
     const code = makeCode();
     const ref = S.doc(db, LOBBIES, code);
     if ((await S.getDoc(ref)).exists()) continue;
-    await S.setDoc(ref, { v: 2, code, host: { uid: user.uid, name: nameOf(user) }, guest: null, seed: seed(), match: 1, teams: {}, runs: {}, createdAt: S.serverTimestamp(), updatedAt: S.serverTimestamp() });
+    await S.setDoc(ref, { v: 3, code, host: { uid: user.uid, name: nameOf(user) }, guest: null, seed: seed(), match: 1, teams: {}, runs: {}, createdAt: S.serverTimestamp(), updatedAt: S.serverTimestamp() });
     return code;
   }
   throw new Error("Couldn't make a code. Try again.");
@@ -72,7 +72,7 @@ export async function joinLobby(user, code) {
   const ref = S.doc(db, LOBBIES, code);
   const snap = await S.getDoc(ref);
   const d = snap.data();
-  if (!d || d.v !== 2) throw new Error("No match with that code. Check it with your friend.");
+  if (!d || d.v !== 3) throw new Error("No match with that code. Check it with your friend.");
   if (d.host.uid === user.uid || d.guest?.uid === user.uid) return code;
   if (d.guest) throw new Error("That match already has two players.");
   await S.updateDoc(ref, { guest: { uid: user.uid, name: nameOf(user) }, updatedAt: S.serverTimestamp() });
@@ -91,7 +91,7 @@ export function watchMyLobbies(uid, cb) {
   load().then(({ S, db }) => {
     if (dead) return;
     ["host", "guest"].forEach((k) => stops.push(S.onSnapshot(S.query(S.collection(db, LOBBIES), S.where(`${k}.uid`, "==", uid)), (q) => {
-      parts[k] = q.docs.map((d) => d.data()).filter((d) => d.v === 2);
+      parts[k] = q.docs.map((d) => d.data()).filter((d) => d.v === 3);
       cb([...parts.host, ...parts.guest].sort((a, b) => (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0)));
     }, () => undefined)));
   });

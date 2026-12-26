@@ -267,7 +267,9 @@ npm run build
 ## Emoji Battle App
 
 An auto-battler. Each round you spend coins on emoji fighters and items, line up a team of five, and watch it fight.
-Certain pairs smash into something new (🐍 + 🔥 = 🐲); every new one is kept in the sticker album.
+Every run starts with six basics, one per family. Smashing two fighters of the same tier makes one a tier up (🐍 + 🔥 = 🐲),
+adds their stats together, keeps their abilities going, and unlocks the result in that run's shop. There are five tiers.
+Unlocks reset each run; the sticker album remembers what you have made, so the shop can preview it next time.
 Modes: solo (three difficulties), a daily battle everyone shares, two players on one phone, and online.
 Only online play and cloud progress need Firebase; everything else runs without it.
 

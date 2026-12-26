@@ -1,4 +1,4 @@
-import { THINGS } from "../game/data.js";
+import { FAMILIES, THINGS } from "../game/data.js";
 import { stickerUrl } from "../lib/sprites.js";
 import { play } from "../lib/audio.js";
 
@@ -13,7 +13,9 @@ export const Atk = ({ n }) => <span className="stat stat-atk" aria-label={`${n} 
 export const Hp = ({ n }) => <span className="stat stat-hp" aria-label={`${n} health`}><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 37C6 27 2 20 2 13 2 7 7 3 12 3c4 0 7 2 8 5 1-3 4-5 8-5 5 0 10 4 10 10 0 7-4 14-18 24Z" /></svg><b>{n}</b></span>;
 
 export const Level = ({ n }) => (n > 1 ? <span className="level" aria-label={`Level ${n}`}>{"★".repeat(n)}</span> : null);
-export const PERKS = { bolt: "⚡", moon: "🌙", shield: "🛡️", skull: "💀" };
+export const PERKS = { shield: "🛡️", skull: "💀" };
+
+export const Fams = ({ ids }) => ids.map((f, i) => <span key={i} className={`fam fam-${f}`}>{FAMILIES[f].name}</span>);
 
 export const Coin = () => <svg className="coin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#d98a00" /><circle cx="12" cy="11" r="10" fill="#ffc928" /><circle cx="12" cy="11" r="6.4" fill="none" stroke="#d98a00" strokeWidth="2" /></svg>;
 

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FIGHTERS, ITEMS, THINGS, describe } from "../game/data.js";
+import { FIGHTERS, ITEMS, THINGS, bestTier, describe } from "../game/data.js";
 import * as R from "../game/run.js";
 import { play } from "../lib/audio.js";
-import { Atk, Button, Coin, Hp, Level, PERKS, Sticker, Thing } from "./bits.jsx";
+import { Atk, Button, Coin, Fams, Hp, Level, PERKS, Sticker, Thing } from "./bits.jsx";
 import Scene, { placeFor } from "./Scene.jsx";
 
 const spotX = (slot) => 10 + (R.TEAM - 1 - slot) * 20; // front of the line stands on the right
@@ -25,7 +25,9 @@ function Reveal({ info, onClose }) {
       <Thing id={info.id} className="reveal-big" />
       <span className="reveal-new">New sticker!</span>
       <span className="reveal-name">{d.name}</span>
+      <span className="reveal-tier">Tier {d.tier} <Fams ids={d.fams} /></span>
       <span className="reveal-text">{describe(info.id)}</span>
+      <span className="reveal-pool">{info.gifts.length ? <>Tier {d.tier} reached! {info.gifts.map((g) => <Thing key={g} id={g} />)} and {d.name} can now turn up in your shop.</> : `${d.name} can now turn up in your shop this run.`}</span>
       <span className="reveal-go">Tap to keep going</span>
     </button>
   );
@@ -36,7 +38,7 @@ export default function Shop({ run, onRun, onFight, hud, book, onDiscover, onQui
   const [drag, setDrag] = useState(null);
   const [floats, setFloats] = useState([]);
   const [reveal, setReveal] = useState(null);
-  const [warn, setWarn] = useState(null);
+  const [warn, setWarn] = useState(null); // a short message; `good` ones are news, not trouble
   const [boom, setBoom] = useState(null);
   const [leaving, setLeaving] = useState(false);
   const ghost = useRef(null);
@@ -66,7 +68,13 @@ export default function Shop({ run, onRun, onFight, hud, book, onDiscover, onQui
       if (f.t === "fuse") {
         play("fuse");
         setBoom({ uid: f.uid, k: Math.random(), kind: "fuse" });
-        if (!book.includes(f.id)) { onDiscover(f.id); later(() => setReveal(f), 380); }
+        const tier = FIGHTERS[f.id].tier;
+        const gifts = tier > bestTier(run.unlocked) ? Object.keys(ITEMS).filter((id) => ITEMS[id].from === tier) : [];
+        if (!book.includes(f.id)) { onDiscover(f.id); later(() => setReveal({ ...f, gifts }), 380); } else if (f.isNew) {
+          const k = Math.random();
+          setWarn({ k, good: true, text: `${[f.id, ...gifts].map((id) => THINGS[id].name).join(", ")} unlocked for this run's shop!` });
+          later(() => setWarn((w) => (w?.k === k ? null : w)), 2600);
+        }
       }
     });
     if (add.length) {
@@ -184,7 +192,7 @@ export default function Shop({ run, onRun, onFight, hud, book, onDiscover, onQui
           })}
           {run.team.map((u, slot) => u && (
             <div key={u.uid} className={`unit ${sel?.from === "team" && sel.i === slot ? "sel" : ""} ${drag?.from === "team" && drag.i === slot ? "gone" : ""}`} style={{ left: `${spotX(slot)}%`, "--d": `${slot * -0.37}s` }}>
-              <span className="shade" />
+              <span className={`shade tier-${FIGHTERS[u.id].tier}`} />
               <span className="bob" key={boom?.uid === u.uid ? boom.k : "still"} data-boom={boom?.uid === u.uid ? boom.kind : undefined}><Thing id={u.id} className="flip" /></span>
               <Level n={u.lvl} />
               {u.perk && <Sticker e={PERKS[u.perk]} className="perk" />}
@@ -197,12 +205,13 @@ export default function Shop({ run, onRun, onFight, hud, book, onDiscover, onQui
       </section>
 
       <section className="sheet">
-        <div className={`info ${warn ? "warn" : ""}`} aria-live="polite">
+        <div className={`info ${warn ? (warn.good ? "good" : "warn") : ""}`} aria-live="polite">
           {warn ? <p className="info-text">{warn.text}</p> : info ? (
             <>
               <Thing id={info.id} />
               <div className="info-body">
-                <h2>{info.name}{unit && <Level n={unit.lvl} />}{info.tier === 0 && <small>smashed</small>}</h2>
+                <h2>{info.name}{unit && <Level n={unit.lvl} />}</h2>
+                {info.kind === "fighter" && <div className="info-tags"><b>Tier {info.tier}</b><Fams ids={info.fams} /></div>}
                 <p>{describe(info.id, holding.lvl)}{unit?.perk && ` ${ITEMS[unit.perk].text}`}</p>
               </div>
               {unit && !drag && <div className="nudge">
@@ -210,7 +219,7 @@ export default function Shop({ run, onRun, onFight, hud, book, onDiscover, onQui
                 <Button className="btn-round" disabled={held.i === 0} onClick={() => { const n = R.move(run, held.i, held.i - 1); if (n) { commit(n, true); setSel({ from: "team", i: held.i - 1 }); } }} aria-label="Move forward">›</Button>
               </div>}
             </>
-          ) : <p className="info-text">{coach || "Drag stickers onto your team. Anything with a spark can be smashed together."}</p>}
+          ) : coach ? <p className="info-text">{coach}</p> : <div className="pool"><p>In your shop: <b>{run.unlocked.length}</b> fighters. Smash to unlock more.</p><div>{[...run.unlocked].reverse().slice(0, 12).map((id) => <Thing key={id} id={id} />)}</div></div>}
         </div>
 
         <div className="offers">
@@ -218,7 +227,7 @@ export default function Shop({ run, onRun, onFight, hud, book, onDiscover, onQui
             const d = o && THINGS[o.id];
             const cost = o && R.costOf(o.id);
             return (
-              <button type="button" key={i} className={`offer ${i >= R.FIGHTER_SLOTS ? "item" : ""} ${o ? "" : "empty"} ${o?.frozen ? "frozen" : ""} ${sel?.from === "shop" && sel.i === i ? "sel" : ""} ${drag?.from === "shop" && drag.i === i ? "gone" : ""} ${o && cost > run.coins ? "poor" : ""}`}
+              <button type="button" key={i} className={`offer ${i >= R.FIGHTER_SLOTS ? "item" : ""} ${o && d.tier ? `tier-${d.tier}` : ""} ${o ? "" : "empty"} ${o?.frozen ? "frozen" : ""} ${sel?.from === "shop" && sel.i === i ? "sel" : ""} ${drag?.from === "shop" && drag.i === i ? "gone" : ""} ${o && cost > run.coins ? "poor" : ""}`}
                 disabled={!o} onClick={() => tapShop(i)} onPointerDown={(ev) => o && onDown(ev, { from: "shop", i }, d.e)} aria-label={o ? `${d.name}, ${cost} coins${o.frozen ? ", frozen" : ""}` : "Sold"}>
                 {o && <>
                   <Thing id={o.id} key={o.id + run.rng} />
