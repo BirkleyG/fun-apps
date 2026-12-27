@@ -25,13 +25,15 @@ export const GUESS_SCHEMA = object({
   metal: { ...str, description: 'Composition, e.g. "Copper-nickel" or "Cotton paper". Empty if unknown.' },
   weight_g: maybe("number"),
   diameter_mm: { ...maybe("number"), description: "Coin diameter, or banknote width" },
-  blurb: { ...str, description: "Two or three sentences, museum-label voice, on what makes this piece notable." },
+  blurb: { ...str, description: "Two to four sentences telling the story behind the piece: who or what is shown and why they matter, what was going on when it was issued, what makes it significant or curious. Not a description of the design." },
   value_low_usd: maybe("number"),
   value_high_usd: maybe("number"),
   value_basis: { type: "string", enum: BASIS },
   value_confidence: { type: "string", enum: ["low", "medium", "high"] },
   confidence: { type: "number", description: "0 to 1: how likely name, issuer and year are all correct" },
   doubt: { ...str, description: "If anything is uncertain, the one thing the owner should check, in under 12 words. Otherwise empty." },
+  turn_front: { ...maybe("number"), description: "Degrees clockwise to turn the first photo so that the piece stands upright. 0 if it already does, null if you cannot tell." },
+  turn_back: { ...maybe("number"), description: "The same for the second photo, judged by itself." },
   alternatives: {
     type: "array",
     description: "Two or three other plausible identifications when confidence is below 0.85, best first. Otherwise empty.",
@@ -47,7 +49,9 @@ Use the issuer that actually struck the piece. If that state no longer exists an
 ${HISTORICAL.map((h) => `${h.id} (${h.name}, ${h.years})`).join("; ")}
 Otherwise use the ISO 3166 alpha-2 code of the country or territory.
 
-The blurb should give a specific, true detail about the design, the issue or its history. If you are not sure of a fact, leave it out.
+The blurb is what the owner reads out to the family, so tell a story and do not describe the design: they are holding the piece and can see it. Who is the person, and what did they do that put them on the money? What is the building, animal or scene, and why did this country choose it? What was happening when it was issued: a new state, a war, a reform, runaway prices? What happened to it afterwards? Pick the one or two most interesting answers and tell them plainly, with names and dates. Mention what is on the piece only to say what it means, and never list legends, numerals, wreaths or colours. If it is an ordinary piece, tell something true and interesting about its currency, its ruler or its time. If you are not sure of a fact, leave it out.
+
+Say how far to turn each photo clockwise so that the piece stands upright, with the portrait, building or main lettering level. For a banknote that is 0, 90, 180 or 270. For a coin give it to the nearest 5 degrees. Use null if you cannot tell.
 
 Value is a realistic range in US dollars for a circulated example, from general knowledge, since condition cannot be judged from a photo. Most pieces are worth face value to a few dollars; do not oversell. Leave both ends null if you have no basis.`;
 
@@ -56,6 +60,7 @@ export function cleanGuess(raw) {
   const g = raw?.guess && typeof raw.guess === "object" ? raw.guess : raw;
   if (!g || typeof g !== "object" || Array.isArray(g)) throw new Error("The agent's reply was not a coin record.");
   const s = (v, max = 160) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, max) : "");
+  const angle = (v) => { const n = num(v); return n === null ? null : ((Math.round(n) % 360) + 360) % 360; };
   const pos = (v) => { const n = num(v); return n !== null && n >= 0 ? n : null; };
   const out = {
     kind: /bill|note/i.test(s(g.kind)) ? "bill" : "coin",
@@ -65,11 +70,14 @@ export function cleanGuess(raw) {
     value_low_usd: pos(g.value_low_usd), value_high_usd: pos(g.value_high_usd),
     value_basis: BASIS.includes(g.value_basis) ? g.value_basis : "collector estimate",
     value_confidence: ["low", "medium", "high"].includes(g.value_confidence) ? g.value_confidence : "low",
+    turn_front: angle(g.turn_front), turn_back: angle(g.turn_back),
     confidence: Math.min(1, Math.max(0, num(g.confidence) ?? 0.5)), doubt: s(g.doubt),
     alternatives: (Array.isArray(g.alternatives) ? g.alternatives : []).slice(0, 3)
       .map((a) => ({ name: s(a?.name), issuer_code: s(a?.issuer_code, 40), issuer_name: s(a?.issuer_name), year: s(a?.year, 20), reason: s(a?.reason) }))
       .filter((a) => a.name),
   };
+  // A note is cut out square, so only square turns make sense for it.
+  if (out.kind === "bill") ["turn_front", "turn_back"].forEach((k) => { if (out[k] !== null) out[k] = (Math.round(out[k] / 90) * 90) % 360; });
   if (!out.name && !out.issuer_code && !out.issuer_name) throw new Error("The agent could not tell what this is.");
   return out;
 }
@@ -136,7 +144,7 @@ async function askEndpoint(prefs, body) {
 
 export const canAsk = (prefs) => (prefs.agent === "claude" && !!prefs.claudeKey) || (prefs.agent === "endpoint" && !!prefs.agentUrl) || (prefs.agent === "devon" && !!DEVON_URL);
 
-/** photos: { front, back } as URLs or data: URLs. known: what the owner already recorded, if anything. */
+/** photos: { front, back } as URLs or data: URLs. known: what the owner has said or recorded, if anything. */
 export async function identify(prefs, { front, back }, known = null) {
   const images = [["front", front], ["back", back]].filter(([, u]) => u);
   if (prefs.agent === "endpoint" || prefs.agent === "devon") {
@@ -152,7 +160,7 @@ export async function identify(prefs, { front, back }, known = null) {
   content.push({
     type: "text",
     text: known
-      ? `The owner has this recorded as: ${JSON.stringify(known)}. Treat it as correct unless the photos clearly contradict it, and complete the record.`
+      ? `The owner says this about it: ${JSON.stringify(known)}. Treat that as correct unless the photos clearly contradict it, and complete the record.`
       : "Identify this piece.",
   });
   return cleanGuess(await askClaude(prefs, { system: SYSTEM, content, schema: GUESS_SCHEMA, effort: "medium" }));
@@ -167,7 +175,7 @@ export async function anotherFact(prefs, piece) {
     return r.fact.trim().slice(0, 800);
   }
   const { fact } = await askClaude(prefs, {
-    system: "You write museum labels for a family coin collection. Give one more true, specific and surprising fact about the piece, its design, its maker or the moment it was issued, in one or two plain sentences. Prefer a modest fact you are sure of to a striking one you are not. Do not repeat what the owner has already been told.",
+    system: "You tell a family the stories behind their coins and banknotes. Give one more true, specific and surprising story about this piece in one to three plain sentences: the person or place it honours, what was happening in the country, what became of the currency, or what people did with it. Do not describe what can be seen on it. Prefer a modest fact you are sure of to a striking one you are not. Do not repeat what the owner has already been told.",
     content: [{ type: "text", text: `Piece: ${JSON.stringify(known)}\nAlready told: ${JSON.stringify(told)}` }],
     schema: object({ fact: str }), effort: "low",
   });

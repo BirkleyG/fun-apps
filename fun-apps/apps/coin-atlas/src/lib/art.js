@@ -98,7 +98,7 @@ function note(spec, side, S) {
   x.strokeStyle = `hsl(${hue} 45% 26%)`; x.lineWidth = 3; x.strokeRect(9, 9, w - 18, h - 18); x.lineWidth = 1; x.strokeRect(15, 15, w - 30, h - 30);
   x.fillStyle = `hsl(${hue} 50% 20%)`; x.textAlign = "center"; x.textBaseline = "middle";
   const [n, ...unit] = spec.face.split(" ");
-  x.font = `400 ${h * 0.34}px 'Atlas Figures', 'Baskervville Variable', serif`;
+  x.font = `400 ${h * (n.length > 4 ? 0.24 : 0.34)}px 'Atlas Figures', 'Baskervville Variable', serif`;
   x.fillText(n, side === "front" ? w * 0.27 : w * 0.7, h * 0.48);
   x.font = `600 ${h * 0.085}px 'Atlas Figures', 'Baskervville Variable', serif`;
   x.fillText(spec.legend.toUpperCase(), w / 2, h * 0.15);

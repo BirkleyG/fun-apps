@@ -181,7 +181,7 @@ export function useSheet({ detents, onClose, enabled = true }) {
     let d = null;
     const start = (e) => {
       d = null;
-      if (e.touches.length > 1 || closing.current || e.target.closest("input, textarea, select")) return;
+      if (e.touches.length > 1 || closing.current || e.target.closest("input, textarea, select, .dish [role=slider]")) return;
       const t = e.touches[0];
       d = { x: t.clientX, y: t.clientY, on: false, track: tracker(), grip: !body.current?.contains(e.target) };
     };

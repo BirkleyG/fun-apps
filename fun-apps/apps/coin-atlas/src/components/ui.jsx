@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { COUNTRIES, CONTINENTS, flag } from "../data/countries";
 import { HISTORICAL } from "../data/historical";
 import { useSheet } from "./motion";
+import { faceOf } from "../data/currencies";
 import { sampleFace } from "../lib/art";
-import { issuerFromKey, isStandout, range, showYear } from "../lib/pieces";
+import { issuerFromKey, isStandout, money, range, showYear } from "../lib/pieces";
+import { useRates } from "../lib/rates";
 
 const PATHS = {
   atlas: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c-5 5-5 13 0 18M12 3c5 5 5 13 0 18",
@@ -17,6 +19,7 @@ const PATHS = {
   pen: "M4 20l1-5L16 4l4 4L9 19zM13 7l4 4", image: "M3 4h18v16H3zM3 16l5-5 4 4 3-3 6 5M15 8h2v2h-2z",
   torch: "M7 3h10v4l-3 4v10h-4V11L7 7zM7 7h10M12 13v2", search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5L21 21",
   plus: "M12 4v16M4 12h16", spark: "M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z",
+  turn: "M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5", swap: "M8 4v13l-4-4M16 20V7l4 4",
   map: "M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15",
 };
 export const Icon = ({ name, size = 22 }) => (
@@ -28,7 +31,7 @@ export const Icon = ({ name, size = 22 }) => (
 export const photoUrl = (p, side) => (p?.sample ? sampleFace(p.sample, side) : p?.url);
 
 /** One side of a piece. Coins cropped by the scanner are trimmed to their rim. */
-export function Face({ piece, side = "front", size, empty = true }) {
+export function Face({ piece, side = "front", size, empty = true, turn }) {
   const p = piece.photos[side];
   const url = photoUrl(p, side);
   const round = p?.sample ? p.sample.kind !== "bill" : p?.round;
@@ -41,9 +44,11 @@ export function Face({ piece, side = "front", size, empty = true }) {
       </span>
     );
   }
+  const deg = turn ?? p.turn ?? 0; // how far the photo was turned to stand upright; the file itself is never changed
+  const k = round ? (p.sample ? 1.064 : 1.13) : bill && Math.abs(Math.sin((deg * Math.PI) / 180)) > 0.7 ? 0.48 : 1;
   return (
     <span className={`face ${round ? "disc" : bill ? "bill" : "square"} ${p.sample ? "cut" : ""}`} style={{ "--s": size }}>
-      <img src={url} alt={`${side === "front" ? "Front" : "Back"} of ${piece.name || "piece"}`} loading="lazy" draggable="false" style={round ? { transform: `scale(${p.sample ? 1.064 : 1.13})` } : undefined} />
+      <img src={url} alt={`${side === "front" ? "Front" : "Back"} of ${piece.name || "piece"}`} loading="lazy" draggable="false" style={deg || k !== 1 ? { transform: `rotate(${deg}deg) scale(${k})` } : undefined} />
     </span>
   );
 }
@@ -79,6 +84,24 @@ export const Value = ({ piece, value = piece.value }) =>
       <i>Estimate</i>
     </span>
   ) : null;
+
+/** What the piece still buys: its face value at today's exchange rate, for money that is still in use. */
+export function Today({ piece }) {
+  const face = faceOf(piece);
+  const rates = useRates(!!face);
+  const per = rates?.usd[face?.code.toLowerCase()];
+  if (!per) return null;
+  const worth = face.amount / per;
+  const one = per >= 100 ? Math.round(per).toLocaleString("en-US") : per >= 1 ? per.toFixed(2) : per.toPrecision(3);
+  const day = new Date(`${rates.date}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return (
+    <span className="value today">
+      <b>{worth < 0.01 ? "Under 1¢" : money(worth)}</b>
+      <span>face value today</span>
+      <small>US$1 = {one} {face.code}, {day}</small>
+    </span>
+  );
+}
 
 export const Seg = ({ options, value, onChange, label }) => (
   <div className="seg" role="group" aria-label={label} style={{ "--n": options.length, "--i": options.findIndex(([v]) => v === value) }}>

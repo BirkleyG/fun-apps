@@ -7,7 +7,7 @@ import { Icon } from "./components/ui";
 import { sampleGuess } from "./data/sample";
 import Globe from "./globe/Globe";
 import { anotherFact, canAsk, cleanGuess, describe, identify } from "./lib/identify";
-import { formToItem, issuerFields, issuerFromKey, milestone, pastHeld, summary, territories, toPieces, uid } from "./lib/pieces";
+import { formToItem, issuerFields, issuerFromKey, milestone, pastHeld, photosOf, summary, territories, toPieces, uid, upright } from "./lib/pieces";
 import { MOMENTS, START, momentFor, statesAt } from "./lib/history";
 import { HIST_BY_ID } from "./data/historical";
 import { PIGMENTS } from "./globe/world";
@@ -108,20 +108,27 @@ function Atlas({ store, checking, onSample, onLeave }) {
   const origin = useRef(null); // the coin that was tapped, so it can fly to the stage and back
   const seen = useRef(new Set()); // tabs stay alive once visited, scroll position and all
   if (screen === "cabinet" || screen === "stats") seen.current.add(screen);
-  const busy = useRef(new Set());
+  const busy = useRef(new Map()); // entry → the asking that counts; an older one that answers late is ignored
+  const mine = useRef(new Set()); // pieces someone else scanned that this phone has photographed again
+  const [sending, setSending] = useState({}); // entry → new photos, shown at once while they are saved
   const [, bump] = useState(0);
   const scanned = useRef(0);
 
   useEffect(() => store?.watch(setData), [store]);
   const { pieces, queue } = useMemo(() => {
-    const all = toPieces(data.entries);
+    const all = toPieces(data.entries.map((e) => {
+      const s = sending[e.id];
+      if (!s) return e;
+      return { ...e, ...(e.status === "review" ? { guess: null, agent: null } : {}), items: e.items.map((i) => (i.id === s.itemId ? { ...i, photos: s.photos } : i)) };
+    }));
     // A queue agent writes straight to the database, so its answers are checked on the way in.
     all.queue = all.queue.map((p) => {
+      if (sending[p.entryId]) return { ...p, sending: true };
       if (!p.guess) return p;
-      try { return { ...p, guess: cleanGuess(p.guess) }; } catch (e) { return { ...p, guess: null, agent: { status: "failed", error: e.message } }; }
+      try { const guess = cleanGuess(p.guess); return { ...p, guess, photos: upright(p.photos, guess) }; } catch (e) { return { ...p, guess: null, agent: { status: "failed", error: e.message } }; }
     });
     return all;
-  }, [data.entries]);
+  }, [data.entries, sending]);
   const sum = useMemo(() => summary(pieces), [pieces]);
   const lit = useMemo(() => (pieces.length ? territories(pieces) : NOTHING), [pieces]);
   const held = useMemo(() => pastHeld(pieces), [pieces]);
@@ -135,7 +142,7 @@ function Atlas({ store, checking, onSample, onLeave }) {
     return { lit: paint, regions, past: true, key: MOMENTS[then] };
   }, [then, lit, held]);
   const now = useRef({});
-  now.current = { pieces, sum, prefs, queue };
+  now.current = { pieces, sum, prefs, queue, entries: data.entries };
   const item = open && pieces.find((p) => p.key === open);
 
   const say = useCallback((text) => setToast({ text, id: uid() }), []);
@@ -144,9 +151,11 @@ function Atlas({ store, checking, onSample, onLeave }) {
   useEffect(() => { if (data.error) say(data.error); }, [data.error, say]);
 
   /* ---------- identification ---------- */
-  const askFor = useCallback(async (p) => {
+  const askFor = useCallback(async (p, said = p.entry.said) => {
     if (busy.current.has(p.entryId)) return;
-    busy.current.add(p.entryId);
+    const turn = {};
+    busy.current.set(p.entryId, turn);
+    const still = () => busy.current.get(p.entryId) === turn && now.current.queue.some((q) => q.entryId === p.entryId);
     bump((n) => n + 1);
     try {
       let guess;
@@ -156,27 +165,45 @@ function Atlas({ store, checking, onSample, onLeave }) {
         if (!guess) throw new Error("The sample agent only knows the sample coins. Describe this one yourself.");
       } else {
         const [front, back] = await Promise.all([bytes(p.photos.front?.url), bytes(p.photos.back?.url)]);
-        guess = await identify(now.current.prefs, { front, back });
+        const known = { ...(p.kind === "bill" ? { kind: "banknote" } : {}), ...(said ? { owner_says: said } : {}) };
+        guess = await identify(now.current.prefs, { front, back }, Object.keys(known).length ? known : null);
       }
-      if (now.current.queue.some((q) => q.entryId === p.entryId)) await store.patch(p.entryId, { guess, agent: { status: "done" } });
+      if (still()) await store.patch(p.entryId, { guess, agent: { status: "done" } });
     } catch (e) {
-      if (now.current.queue.some((q) => q.entryId === p.entryId)) await store.patch(p.entryId, { agent: { status: "failed", error: e.message } }).catch(() => undefined);
+      if (!still()) return;
+      if (p.guess) say(`${e.message} The first answer still stands.`);
+      else await store.patch(p.entryId, { agent: { status: "failed", error: e.message } }).catch(() => undefined);
     } finally {
-      busy.current.delete(p.entryId);
+      if (busy.current.get(p.entryId) === turn) busy.current.delete(p.entryId);
       bump((n) => n + 1);
     }
-  }, [store]);
+  }, [store, say]);
 
+  const ours = (p) => p.byId === store.me.id || mine.current.has(p.entryId);
   const able = canAsk(prefs) || (!!store?.sample && prefs.agent !== "inbox");
   useEffect(() => {
     if (!able) return;
     // Each phone looks after the pieces it scanned, a few at a time.
-    queue.filter((p) => !p.guess && !p.agent?.error && p.byId === store.me.id && !busy.current.has(p.entryId))
-      .slice(0, Math.max(0, 3 - busy.current.size)).forEach(askFor);
+    queue.filter((p) => !p.guess && !p.sending && !p.agent?.error && ours(p) && !busy.current.has(p.entryId))
+      .slice(0, Math.max(0, 3 - busy.current.size)).forEach((p) => askFor(p));
   });
-  const isWaiting = (p) => !p.guess && (busy.current.has(p.entryId) || (able && !p.agent?.error && p.byId === store.me.id) || (p.agent?.status === "waiting" && !p.agent.error));
+  const isWaiting = (p) => p.sending || busy.current.has(p.entryId) || (!p.guess && ((able && !p.agent?.error && ours(p)) || (p.agent?.status === "waiting" && !p.agent.error)));
 
+  /** Ask again about a piece in review, with what the owner knows. Until a new answer comes the old one is kept. */
+  const again = (p, said) => {
+    const queued = prefs.agent === "inbox";
+    if ((p.entry.said || "") !== said || queued) store.patch(p.entryId, { said, ...(queued ? { guess: null, agent: { status: "waiting" } } : {}) }).catch(() => undefined);
+    if (!queued) askFor(p, said);
+  };
+  const worth = (g) => (g.value_high_usd === null && g.value_low_usd === null ? null : { low: g.value_low_usd ?? g.value_high_usd, high: g.value_high_usd ?? g.value_low_usd, basis: g.value_basis, confidence: g.value_confidence });
   const agent = canAsk(prefs) && {
+    /** A fresh estimate and story for a piece in the cabinet. What it is, and the owner's notes, stay as they are. */
+    async again(p, stored) {
+      const [front, back] = await Promise.all([bytes(p.photos.front?.url), bytes(p.photos.back?.url)]);
+      const g = await identify(prefs, { front, back }, describe(p));
+      const photos = photosOf({ photos: upright(p.photos, g) });
+      return { ...stored, metal: p.metal || g.metal, weight: p.weight ?? g.weight_g, diameter: p.diameter ?? g.diameter_mm, blurb: g.blurb || p.blurb, value: worth(g) || p.value, ...(photos.length ? { photos } : {}) };
+    },
     async research(p, stored) {
       const [front, back] = await Promise.all([bytes(p.photos.front?.url), bytes(p.photos.back?.url)]);
       const g = await identify(prefs, { front, back }, describe(p));
@@ -184,7 +211,7 @@ function Atlas({ store, checking, onSample, onLeave }) {
       return {
         ...stored, year: p.year || g.year, circa: p.year ? p.circa : g.year_is_approximate, metal: p.metal || g.metal,
         weight: p.weight ?? g.weight_g, diameter: p.diameter ?? g.diameter_mm, blurb: p.blurb || g.blurb,
-        value: p.value || (g.value_high_usd === null && g.value_low_usd === null ? null : { low: g.value_low_usd ?? g.value_high_usd, high: g.value_high_usd ?? g.value_low_usd, basis: g.value_basis, confidence: g.value_confidence }),
+        value: p.value || worth(g),
       };
     },
     fact: (p) => anotherFact(prefs, p),
@@ -203,20 +230,32 @@ function Atlas({ store, checking, onSample, onLeave }) {
     setShoot({});
     if (job.piece) { // a missing side, or a retake
       const p = job.piece;
+      const inReview = p.entry.status === "review";
       setScreen(job.back);
-      if (job.purpose === "side") setOpen(p.key);
+      if (!inReview) setOpen(p.key);
+      const fresh = job.purpose === "side" ? { [job.side]: shots[0].front } : shots[0];
+      const stay = job.purpose === "side" ? photosOf(p).filter((x) => x.side !== job.side) : [];
+      const kind = job.purpose === "side" ? p.kind : kindOf(shots[0]);
+      // The new photos are on the card straight away, and it cannot be confirmed until they are safely saved. Otherwise the
+      // old card could be filed meanwhile, and the photos would then bring the piece back into review as if it were new.
+      const shown = ["front", "back"].filter((s) => fresh[s]).map((s) => ({ url: fresh[s].data, side: s, round: fresh[s].round }));
+      setSending((m) => ({ ...m, [p.entryId]: { itemId: p.itemId, photos: [...stay, ...shown] } }));
+      busy.current.delete(p.entryId);
+      if (inReview) mine.current.add(p.entryId);
+      let saved = [];
       try {
-        const it = p.entry.items.find((i) => i.id === p.itemId);
-        if (job.purpose === "side") {
-          const shot = await save(p.entryId, shots[0].front, job.side);
-          const kept = ["front", "back"].filter((s) => s !== job.side && p.photos[s]).map((s) => ({ ...p.photos[s], side: s }));
-          await store.put({ ...p.entry, items: p.entry.items.map((i) => (i === it ? { ...i, photos: [...kept, shot] } : i)) });
-        } else {
-          const photos = (await Promise.all([save(p.entryId, shots[0].front, "front"), save(p.entryId, shots[0].back, "back")])).filter(Boolean);
-          await store.put({ ...p.entry, guess: null, agent: prefs.agent === "inbox" ? { status: "waiting" } : null, items: [{ ...it, type: kindOf(shots[0]), photos }] });
-          store.forget(it.photos || []).catch(() => undefined);
-        }
-      } catch { say("The photo was not saved. Check the connection and try again."); }
+        saved = (await Promise.all(["front", "back"].map((s) => save(p.entryId, fresh[s], s)))).filter(Boolean);
+        const entry = now.current.entries.find((e) => e.id === p.entryId); // as it is now, not as it was when the camera opened
+        if (!entry) { store.forget(saved).catch(() => undefined); return; }
+        const items = entry.items.map((i) => (i.id === p.itemId ? { ...i, type: entry.status === "review" ? kind : i.type, photos: [...stay, ...saved] } : i));
+        await store.patch(p.entryId, { items, ...(entry.status === "review" ? { guess: null, agent: prefs.agent === "inbox" ? { status: "waiting" } : null } : {}) });
+        if (job.purpose === "retake") store.forget(entry.items.find((i) => i.id === p.itemId)?.photos || []).catch(() => undefined);
+      } catch {
+        store.forget(saved).catch(() => undefined);
+        say("The photo was not saved. Check the connection and try again.");
+      } finally {
+        setSending(({ [p.entryId]: _, ...rest }) => rest);
+      }
       return;
     }
     setFiled(0); setFiling(null);
@@ -238,7 +277,7 @@ function Atlas({ store, checking, onSample, onLeave }) {
             contributorId: store.me.id, contributorName: store.me.name, contributor: store.me.name,
             ...issuerFields(null), photos: [], guess: null, agent: prefs.agent === "inbox" ? { status: "waiting" } : null,
             items: [{ id: "a", type: kindOf(s), denomination: "", year: "", notes: "", photos }],
-            ...(store.sample ? { sampleIndex: single ? 14 : (base + i) % 14 } : {}),
+            ...(store.sample ? { sampleIndex: kindOf(s) === "bill" ? 15 + (single ? 0 : (base + i) % 6) : single ? 14 : (base + i) % 14 } : {}),
           });
         } catch { lost += 1; }
         setIncoming((n) => n - 1);
@@ -251,10 +290,10 @@ function Atlas({ store, checking, onSample, onLeave }) {
   const file = useCallback(async (p, form, from) => {
     const issuer = issuerFromKey(form.issuer);
     const who = data.people.find((x) => x.id === form.byId);
-    const { status, guess, agent: _a, sampleIndex, ...entry } = p.entry;
+    const { status, guess, agent: _a, sampleIndex, said, ...entry } = p.entry;
     const next = {
       ...entry, ...issuerFields(issuer), ...(who ? { contributorId: who.id, contributorName: who.name, contributor: who.name } : {}),
-      items: entry.items.map((i) => (i.id === p.itemId ? formToItem(form, i) : i)),
+      items: entry.items.map((i) => (i.id === p.itemId ? { ...formToItem(form, i), photos: photosOf(p) } : i)),
     };
     const before = now.current.sum;
     const after = summary([...now.current.pieces, { issuer, value: null }]);
@@ -276,6 +315,8 @@ function Atlas({ store, checking, onSample, onLeave }) {
       await wait(gap);
     }
   };
+
+  const patchItem = (p, what) => store.patch(p.entryId, { items: p.entry.items.map((i) => (i.id === p.itemId ? { ...i, ...what } : i)) }).catch(() => say("Not saved. Check the connection and try again."));
 
   /* ---------- moving around ---------- */
   const goHome = useCallback(() => { setScreen("home"); setCountry(null); setOpen(null); globe.current?.reset(); }, []);
@@ -314,7 +355,8 @@ function Atlas({ store, checking, onSample, onLeave }) {
         {under === "review" && <Review queue={queue} incoming={incoming} filed={filed} people={data.people} showValue={prefs.showValue} isWaiting={isWaiting} canAsk={able}
           onAsk={askFor} onFile={file} onFileAll={fileAll} onClose={goHome} onScan={() => scan()}
           onDiscard={(p) => store.remove(p.entryId).then(() => { store.forget(p.entry.items.flatMap((i) => i.photos || [])).catch(() => undefined); }).catch(() => say("Not removed. Check the connection."))}
-          onRetake={(p) => scan({ purpose: "retake", piece: p, back: "review" })} />}
+          onAgain={again} onTurn={(p, photos) => patchItem(p, { photos })}
+          onRetake={(p, said) => { if (said !== undefined && said !== (p.entry.said || "")) store.patch(p.entryId, { said }).catch(() => undefined); scan({ purpose: "retake", piece: p, back: "review" }); }} />}
         {tabs && (
           <nav className="tabs">
             {[["home", "atlas", "Atlas"], ["cabinet", "cabinet", "Cabinet"]].map(([k, i, l]) => <button key={k} aria-current={under === k ? "page" : undefined} onClick={() => tab(k)}><Icon name={i} />{l}</button>)}
@@ -333,13 +375,14 @@ function Atlas({ store, checking, onSample, onLeave }) {
       {item && !over && (
         <Pushed key={item.key} base={base} origin={origin.current} onCover={setCovered} onClose={() => setOpen(null)}>
           {(leave) => <Item piece={item} people={data.people} store={store} agent={agent} say={say} showValue={prefs.showValue} onClose={leave} onCountry={toCountry}
+            onRetake={() => scan({ purpose: "retake", piece: item })}
             onAddSide={() => { const side = item.photos.front ? "back" : "front"; scan({ purpose: "side", side, piece: item, hint: side === "back" ? "Photograph the reverse" : "Photograph the front" }); }} />}
         </Pushed>
       )}
       {screen === "camera" && (
         <Pushed key="camera" mode="up" base={base} onCover={setCovered}
-          onClose={() => { setScreen(shoot.back || "home"); if (shoot.purpose === "side") setOpen(shoot.piece.key); setShoot({}); }}>
-          {(leave) => <Camera sample={store.sample} purpose={shoot.purpose} hint={shoot.hint} onDone={intake} onClose={leave} />}
+          onClose={() => { setScreen(shoot.back || "home"); if (shoot.piece && shoot.piece.entry.status !== "review") setOpen(shoot.piece.key); setShoot({}); }}>
+          {(leave) => <Camera sample={store.sample} purpose={shoot.purpose} hint={shoot.hint} kind={shoot.piece?.kind} onDone={intake} onClose={leave} />}
         </Pushed>
       )}
       {honour && <div className="honour" role="status" key={honour.id}><b>{honour.title}</b><span>{honour.text}</span></div>}

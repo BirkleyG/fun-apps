@@ -108,6 +108,10 @@ class ServerTest(unittest.TestCase):
     def test_prompt_comes_from_the_app(self):
         self.assertIn("yugoslavia (Yugoslavia, 1918–2003)", s.instructions())
 
+    def test_passes_on_which_way_up(self):
+        g = s.parse(json.dumps({**GOOD, "turn_front": 90, "turn_back": None}))
+        self.assertEqual((g["turn_front"], g["turn_back"]), (90, None))
+
     def test_rejects_bad_confidence(self):
         for c in (None, "high", 90, True):
             with self.assertRaises(ValueError):

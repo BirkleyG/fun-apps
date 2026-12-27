@@ -107,7 +107,15 @@ const TRAY = [
   S("hist:soviet-union", "10 Rubles", "1961", "", { kind: "bill", c: 0.96, v: [0.5, 3], blurb: "Lenin in profile on the red ten of the 1961 reform. It stayed in use almost until the Soviet Union itself was gone." }),
   S("hist:yugoslavia", "1000 Dinara", "1981", "", { kind: "bill", c: 0.93, v: [0.3, 2] }),
   S("FI", "5 Markkaa", "1993", "brass", { c: 0.97, v: [0.9, 2], d: 24.5, g: 5.5, blurb: "A Saimaa ringed seal, one of the rarest seals in the world, found only in one Finnish lake system." }),
+  S("MN", "10,000 Tögrög", "2021", "", { kind: "bill", c: 0.96, v: [3, 6], blurb: "Genghis Khan has been on Mongolia's larger notes since 1993. Under Soviet influence his name could barely be spoken in public; three years after the peaceful revolution of 1990 he was back, on the money itself." }),
+  S("ID", "50,000 Rupiah", "2016", "", { kind: "bill", c: 0.94, v: [3, 6], blurb: "I Gusti Ngurah Rai led Bali's resistance to the returning Dutch. In 1946 he and his men fought to the last at Marga, a death the Balinese call puputan. The island's airport carries his name." }),
+  S("hist:soviet-union", "10 Rubles", "1961", "", { kind: "bill", c: 0.95, v: [0.5, 3], blurb: "The note of Khrushchev's 1961 reform, when ten old rubles became one new one. It stayed in use until the Soviet Union itself was nearly gone." }),
+  S("VN", "20,000 Đồng", "2014", "", { kind: "bill", c: 0.93, v: [1, 2] }),
+  S("hist:yugoslavia", "1000 Dinara", "1981", "", { kind: "bill", c: 0.92, v: [0.3, 2] }),
+  S("KE", "200 Shillings", "2019", "", { kind: "bill", c: 0.95, v: [2, 4], blurb: "Kenya's 2010 constitution banned portraits from the money, so the 2019 notes dropped the presidents who had been on them since independence." }),
 ];
+export const notesArt = () => TRAY.slice(15).map(artFor);
+export const noteArt = () => artFor(TRAY[15]);
 export const trayArt = () => TRAY.slice(0, 14).map(artFor);
 export const oneArt = () => artFor(TRAY[14]);
 

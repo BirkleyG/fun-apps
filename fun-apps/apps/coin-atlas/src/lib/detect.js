@@ -701,7 +701,7 @@ export function findOne(img, w, h, table = null) {
   }
   return score > 0.42 ? box : null;
 }
-function search(f, s) {
+function search(f, s, notes = false) {
   const { w, h } = f;
   const central = (cx, cy) => 1 - 0.55 * Math.hypot(cx / w - 0.5, (cy / h - 0.5) * 0.8);
   const options = [];
@@ -719,14 +719,14 @@ function search(f, s) {
       if (q.bill && q.bw > w * 0.2) {
         const t = traceQuad(f, s.e, s.table, { cx, cy, bw: q.bw, bh: q.bh, turn: q.turn });
         options.push([(0.45 + t.clear * 0.55 + (q.fill - 0.84)) * central(cx, cy), asQuad(t.quad, w, h, clamp(0.3 + t.clear * 0.7, 0, 1))]);
-      } else {
+      } else if (!notes) {
         ring({ cx, cy, r: (q.bw + q.bh) / 4 }, q.round ? 0.08 : 0);
         ring(q.deep);
         if (!q.round && !q.loose) options.push([0.5 * central(cx, cy), asBox(q, w, h, 0.5)]);
       }
     });
   }
-  if (!sure()) hough(f, s.table, w * 0.12, w * 0.48).forEach((c) => ring(c));
+  if (!sure() && !notes) hough(f, s.table, w * 0.12, w * 0.48).forEach((c) => ring(c));
   if (!sure()) rectangles(f, s.table).forEach((q) => {
     const t = traceQuad(f, s.e, s.table, q, 0.05);
     if (t.clear > 0.5) options.push([(0.1 + q.score * 0.45 + t.clear * 0.4) * central(q.cx, q.cy), asQuad(t.quad, w, h, clamp(0.1 + q.score * 0.4 + t.clear * 0.4, 0, 1))]);
@@ -762,4 +762,332 @@ export function refine(img, w, h, box, table = null) {
     if (q && q.support > 0.5 && Math.abs(q.r / r - 1) < 0.08) return { ...asRing({ ...q, cx: q.cx + x0, cy: q.cy + y0 }, w, h), score: box.score };
   }
   return box;
+}
+
+/* ---------- banknotes only: used when the person has said that is what they are photographing ---------- */
+
+/**
+ * Notes laid side by side run together, and what is printed on them looks like a tray of coins. So take each patch of
+ * not-table and keep cutting it along straight lines, gaps first and then the edges of touching paper, until every part
+ * has the proportions of one note.
+ */
+function cutUp(f, e, cells, out, depth = 0) {
+  const { w, h, L, g } = f;
+  const least = w * w * 0.012;
+  if (cells.length < least) return;
+  const own = new Uint8Array(w * h);
+  cells.forEach((i) => { own[i] = 1; });
+  const t = tightRect(cells, own, w, h);
+  const one = t.fill > 0.8 && t.aspect > 1.45 && t.aspect < 3;
+  const floor = 0.06;
+  let best = null;
+  if (depth < 7) for (const off of [0, -1.5, 1.5, -3, 3]) {
+    const rad = ((t.deg + off) * Math.PI) / 180;
+    const [c, s] = [Math.cos(rad), Math.sin(rad)];
+    const reach = Math.hypot(t.rw, t.rh) / 2 + 4;
+    const N = Math.ceil(reach); // bins of two pixels either way
+    const M = N * 2 + 2;
+    // For each place along each line: is there paper, a gap, an edge that faces across the line?
+    const seen = [new Uint8Array(M * M), new Uint8Array(M * M)];
+    for (const i of cells) {
+      const x = (i % w) - t.cx;
+      const y = ((i / w) | 0) - t.cy;
+      const u = Math.floor((x * c + y * s) / 2) + (N >> 1) + 1;
+      const v = Math.floor((y * c - x * s) / 2) + (N >> 1) + 1;
+      if (u < 0 || v < 0 || u >= M || v >= M) continue;
+      const bare = e[i] < 0.8 ? 2 : 0;
+      let [across, along] = [0, 0];
+      if (g[i] > floor && i > w && i < w * (h - 1)) {
+        const [gx, gy] = [(L[i + 1] - L[i - 1]) / g[i], (L[i + w] - L[i - w]) / g[i]];
+        if (Math.abs(gx * c + gy * s) > 0.86) across = 4;
+        if (Math.abs(gy * c - gx * s) > 0.86) along = 4;
+      }
+      seen[0][u * M + v] |= 1 | bare | across; // lines of constant u
+      seen[1][v * M + u] |= 1 | bare | along;
+    }
+    seen.forEach((m, axis) => {
+      const lines = [];
+      for (let k = 0; k < M; k += 1) {
+        let [n, gap, edge] = [0, 0, 0];
+        for (let j = 0; j < M; j += 1) { const q = m[k * M + j]; if (q) { n += 1; if (q & 2) gap += 1; if (q & 4) edge += 1; } }
+        lines.push({ n, gap, edge });
+      }
+      const used = lines.map((q, k) => (q.n ? k : -1)).filter((k) => k >= 0);
+      const [lo, hi] = [used[0], used.at(-1)];
+      const wide = Math.max(...lines.map((q) => q.n));
+      const span = hi - lo + 1;
+      const typical = median(lines.slice(lo, hi + 1).map((q) => q.edge / (q.n || 1)));
+      for (let k = lo + 2; k <= hi - 2; k += 1) {
+        const q = lines[k];
+        const gap = (wide - q.n + q.gap) / wide; // paper missing from the line counts as gap
+        const edge = Math.max(0, (q.edge / wide - typical) / (1 - typical || 1));
+        // Whoever cuts must leave pieces that could be notes: neither side thinner than the shortest note is tall.
+        const [p, r] = [(k - lo) / span, (hi - k) / span];
+        if (Math.min(p, r) * span * 2 < w * 0.09) continue;
+        const long = wide >= span; // the line runs the long way
+        const score = Math.max(gap, one && !long ? 0 : edge * 0.95) + (gap > 0.5 ? 0.1 : 0) - Math.abs(off) * 0.004;
+        if (!best || score > best.score) best = { score, axis, at: k, c, s, N, gap };
+      }
+    });
+  }
+  if (best && best.score > (one ? 0.72 : 0.42)) {
+    const parts = [[], []];
+    for (const i of cells) {
+      const x = (i % w) - t.cx;
+      const y = ((i / w) | 0) - t.cy;
+      const k = Math.floor((best.axis ? y * best.c - x * best.s : x * best.c + y * best.s) / 2) + (best.N >> 1) + 1;
+      if (k === best.at && best.gap > 0.4) continue;
+      parts[k > best.at ? 1 : 0].push(i);
+    }
+    parts.forEach((q) => cutUp(f, e, q, out, depth + 1));
+    return;
+  }
+  if (t.fill > 0.72 && t.aspect > 1.4 && t.aspect < 3.2) out.push(t);
+}
+
+function patches(on, w, h) {
+  const seen = new Uint8Array(w * h);
+  const all = [];
+  for (let s = 0; s < on.length; s += 1) {
+    if (!on[s] || seen[s]) continue;
+    const cells = [s];
+    seen[s] = 1;
+    for (let k = 0; k < cells.length; k += 1) {
+      const i = cells[k];
+      const x = i % w;
+      const go = (j) => { if (on[j] && !seen[j]) { seen[j] = 1; cells.push(j); } };
+      if (x > 0) go(i - 1); if (x < w - 1) go(i + 1); if (i >= w) go(i - w); if (i < w * (h - 1)) go(i + w);
+    }
+    all.push(cells);
+  }
+  return all;
+}
+
+const inOrder = (list) => {
+  const row = median(list.map((q) => q.h)) || 1;
+  const mid = (q) => q.y + q.h / 2;
+  const rows = [];
+  [...list].sort((p, q) => mid(p) - mid(q)).forEach((q) => { const r = rows.at(-1); if (r && mid(q) - mid(r[0]) < row * 0.6) r.push(q); else rows.push([q]); });
+  return rows.flatMap((r) => r.sort((p, q) => p.x - q.x));
+};
+
+/** Every rectangle with the proportions of a note whose four sides all show as straight edges, whatever lies between. */
+function frames(f, table, least, rounds) {
+  const { w, h, L, g } = f;
+  const cut = Math.max(0.05, table.edge * 0.8);
+  const pts = [];
+  const turns = new Float32Array(90);
+  for (let y = 2; y < h - 2; y += 1)
+    for (let x = 2; x < w - 2; x += 1) {
+      const i = y * w + x;
+      if (g[i] < cut) continue;
+      const a = Math.atan2(L[i + w] - L[i - w], L[i + 1] - L[i - 1]);
+      const t = ((a * 180) / Math.PI + 360) % 90;
+      pts.push([x - w / 2, y - h / 2, t, a]);
+      turns[Math.floor(t) % 90] += 1;
+    }
+  const S = 2;
+  const R = Math.ceil(Math.hypot(w, h) / 2 / S) + 2;
+  const N = R * 2;
+  const left = turns.map((v, k) => v + (turns[(k + 1) % 90] + turns[(k + 89) % 90]) * 0.7);
+  const found = new Map(); // of near-identical ones only the best
+  for (let round = 0; round < rounds; round += 1) {
+    let k = 0;
+    left.forEach((v, j) => { if (v > left[k]) k = j; });
+    if (!left[k]) break;
+    for (let j = -1; j <= 1; j += 1) left[(k + j + 90) % 90] = 0;
+    const deg = k + 0.5;
+    const rad = (deg * Math.PI) / 180;
+    const [c, s] = [Math.cos(rad), Math.sin(rad)];
+    const maps = [new Uint8Array(N * N), new Uint8Array(N * N)];
+    for (const [x, y, t, a] of pts) {
+      if (Math.abs(((t - deg + 135) % 90) - 45) > 12) continue;
+      const facing = Math.abs(Math.cos(a - rad)) > 0.7 ? 0 : 1;
+      const u = Math.round((x * c + y * s) / S) + R;
+      const v = Math.round((y * c - x * s) / S) + R;
+      const [line, at] = facing ? [v, u] : [u, v];
+      for (let j = -1; j <= 1; j += 1) if (line + j >= 0 && line + j < N && at >= 0 && at < N) maps[facing][(line + j) * N + at] = 1;
+    }
+    const total = maps.map((m) => {
+      const o = new Int32Array(N * (N + 1));
+      for (let line = 0; line < N; line += 1) for (let j = 0; j < N; j += 1) o[line * (N + 1) + j + 1] = o[line * (N + 1) + j] + m[line * N + j];
+      return o;
+    });
+    const share = (facing, line, from, to) => (total[facing][line * (N + 1) + to] - total[facing][line * (N + 1) + from]) / (to - from);
+    const [us, vs] = total.map((o) => {
+      const len = Math.round((w * least * 0.5) / S);
+      const order = [];
+      for (let line = 0; line < N; line += 1) {
+        let m = 0;
+        for (let j = 0; j + len <= N; j += 2) m = Math.max(m, o[line * (N + 1) + j + len] - o[line * (N + 1) + j]);
+        if (m > len * 0.6) order.push([m, line]);
+      }
+      order.sort((p, q) => q[0] - p[0]);
+      const keep = [];
+      for (const [, line] of order) { if (keep.length >= 34) break; if (keep.every((q) => Math.abs(q - line) > 1)) keep.push(line); }
+      return keep.sort((p, q) => p - q);
+    });
+    for (let i = 0; i < us.length; i += 1) for (let j = i + 1; j < us.length; j += 1) {
+      const bw = us[j] - us[i];
+      for (let m = 0; m < vs.length; m += 1) for (let n = m + 1; n < vs.length; n += 1) {
+        const bh = vs[n] - vs[m];
+        const long = Math.max(bw, bh);
+        const aspect = long / Math.min(bw, bh);
+        if (aspect < 1.65 || aspect > 2.75 || long * S < w * least) continue;
+        const a = share(0, us[i], vs[m], vs[n]);
+        if (a < 0.42) continue;
+        const b = share(0, us[j], vs[m], vs[n]);
+        if (b < 0.42) continue;
+        const p = share(1, vs[m], us[i], us[j]);
+        if (p < 0.42) continue;
+        const q = share(1, vs[n], us[i], us[j]);
+        if (q < 0.42) continue;
+        const [u, v] = [((us[i] + us[j]) / 2 - R) * S, ((vs[m] + vs[n]) / 2 - R) * S];
+        const first = Math.min(a, b, p, q) * 0.5 + (a + b + p + q) / 8;
+        const [cx, cy] = [w / 2 + u * c - v * s, h / 2 + u * s + v * c];
+        const key = ((((cx + 60) >> 2) * 256 + ((cy + 60) >> 2)) * 256 + (bw >> 1)) * 256 + (bh >> 1);
+        const was = found.get(key);
+        if (was && was.first >= first) continue;
+        found.set(key, { cx, cy, ...(deg > 45 ? { bw: bh * S, bh: bw * S, turn: deg - 90 } : { bw: bw * S, bh: bh * S, turn: deg }), first });
+      }
+    }
+  }
+  return [...found.values()];
+}
+
+/** How much two rectangles share, as a part of the smaller. */
+function shared(p, q) {
+  const [a, b] = p.bw * p.bh < q.bw * q.bh ? [p, q] : [q, p];
+  if (Math.hypot(a.cx - b.cx, a.cy - b.cy) > (Math.hypot(a.bw, a.bh) + Math.hypot(b.bw, b.bh)) / 2) return 0;
+  const at = (r) => { const t = (r.turn * Math.PI) / 180; return [Math.cos(t), Math.sin(t)]; };
+  const [[c, s], [k, z]] = [at(a), at(b)];
+  let n = 0;
+  for (let i = 0; i < 10; i += 1) for (let j = 0; j < 6; j += 1) {
+    const [u, v] = [((i + 0.5) / 10 - 0.5) * a.bw, ((j + 0.5) / 6 - 0.5) * a.bh];
+    const [x, y] = [a.cx + u * c - v * s - b.cx, a.cy + u * s + v * c - b.cy];
+    if (Math.abs(x * k + y * z) < b.bw / 2 && Math.abs(y * k - x * z) < b.bh / 2) n += 1;
+  }
+  return n / 60;
+}
+
+/** How well a rectangle explains the photo as one note: clear sides, something other than table inside, no cut through the middle. */
+function judge(f, e, table, r) {
+  const { w, h, L } = f;
+  const rad = (r.turn * Math.PI) / 180;
+  const [c, s] = [Math.cos(rad), Math.sin(rad)];
+  const cut = Math.max(0.05, table.edge * 0.8);
+  const facing = (x, y, nx, ny) => { // is there an edge here that faces this way?
+    for (let k = -2; k <= 2; k += 1) {
+      const X = Math.round(x + nx * k);
+      const Y = Math.round(y + ny * k);
+      if (X < 1 || Y < 1 || X > w - 2 || Y > h - 2) return 0.5;
+      const i = Y * w + X;
+      const [gx, gy] = [L[i + 1] - L[i - 1], L[i + w] - L[i - w]];
+      const d = Math.abs(gx * nx + gy * ny);
+      if (d > cut && d > Math.hypot(gx, gy) * 0.86) return 1;
+    }
+    return 0;
+  };
+  const strange = (x, y) => sample(e, w, h, x, y);
+  const N = 36;
+  const line = (along, at) => { // the share of a line that is edge; `at` runs from -1, one side, to 1, the other
+    let n = 0;
+    for (let k = 0; k < N; k += 1) {
+      const q = ((k + 0.5) / N - 0.5) * 0.94;
+      const [u, v] = along ? [q * r.bw, (at * r.bh) / 2] : [(at * r.bw) / 2, q * r.bh];
+      const [x, y] = [r.cx + u * c - v * s, r.cy + u * s + v * c];
+      const [nx, ny] = along ? [-s, c] : [c, s];
+      const out = 4 * Math.sign(at); // a side may also show as piece within and table without
+      n += Math.max(facing(x, y, nx, ny), Math.abs(at) === 1 && strange(x - nx * out, y - ny * out) - strange(x + nx * out, y + ny * out) > 0.5 ? 1 : 0);
+    }
+    return n / N;
+  };
+  const sides = [line(1, -1), line(1, 1), line(0, -1), line(0, 1)];
+  let inside = 0;
+  for (let i = 0; i < 16; i += 1) for (let j = 0; j < 8; j += 1) {
+    const [u, v] = [((i + 0.5) / 16 - 0.5) * r.bw * 0.94, ((j + 0.5) / 8 - 0.5) * r.bh * 0.94];
+    inside += Math.min(1, sample(e, w, h, r.cx + u * c - v * s, r.cy + u * s + v * c)) / 128;
+  }
+  // Four notes in a block have the shape of one. The seam between them gives them away.
+  const seam = Math.max(...[-0.06, -0.03, 0, 0.03, 0.06].map((k) => line(1, k)));
+  const worst = Math.min(...sides);
+  // Just inside each side there should be paper, not a strip of table reaching to the next note.
+  const rim = [[1, -1], [1, 1], [0, -1], [0, 1]].map(([along, at]) => {
+    let n = 0;
+    for (let k = 0; k < 24; k += 1) {
+      const q = ((k + 0.5) / 24 - 0.5) * 0.9;
+      const [u, v] = along ? [q * r.bw, at * (r.bh / 2 - 3)] : [at * (r.bw / 2 - 3), q * r.bh];
+      n += Math.min(1, strange(r.cx + u * c - v * s, r.cy + u * s + v * c)) / 24;
+    }
+    return n;
+  });
+  const strip = Math.max(0, inside - Math.min(...rim));
+  return { worst, inside, seam, score: worst * 0.35 + (sides[0] + sides[1] + sides[2] + sides[3]) * 0.1 + inside * 0.35 - Math.max(0, seam - 0.6) * 1.2 - strip * 0.35 };
+}
+
+function settleOn(good, clash) {
+  let best = { total: -1, on: [] };
+  for (const by of [(r) => r.gain, (r) => r.score, (r) => r.score + r.gain / (good[0].gain * 3)]) {
+    const on = new Set();
+    const add = (i) => {
+      const against = [...on].filter((j) => clash[i][j]);
+      if (against.reduce((t, j) => t + good[j].gain, 0) * 1.0001 >= good[i].gain && against.length) return false;
+      against.forEach((j) => on.delete(j));
+      on.add(i);
+      return true;
+    };
+    good.map((_, i) => i).sort((p, q) => by(good[q]) - by(good[p])).forEach((i) => { if ([...on].every((j) => !clash[i][j])) on.add(i); });
+    for (let round = 0, moved = true; moved && round < 12; round += 1) {
+      moved = false;
+      good.forEach((_, i) => { if (!on.has(i) && add(i)) moved = true; });
+      // One wrong piece can stand in the way of several right ones: take each away and see what fits in its place.
+      for (const out of [...on]) {
+        const rest = [...on].filter((j) => j !== out);
+        const into = [];
+        let sum = 0;
+        good.map((_, i) => i).filter((i) => i !== out && clash[i][out] && rest.every((j) => !clash[i][j])).sort((p, q) => good[q].gain - good[p].gain)
+          .forEach((i) => { if (into.every((j) => !clash[i][j])) { into.push(i); sum += good[i].gain; } });
+        if (sum > good[out].gain * 1.001) { on.delete(out); into.forEach((i) => on.add(i)); moved = true; }
+      }
+    }
+    const total = [...on].reduce((t, i) => t + good[i].gain, 0);
+    if (total > best.total) best = { total, on: [...on] };
+  }
+  return best.on.map((i) => good[i]);
+}
+
+/** Every banknote on the table, in reading order. Never a coin. `quick` looks at fewer possibilities, for the live picture. */
+export function findNotes(img, w, h, table = null, quick = false) {
+  const f = features(img, w, h);
+  const s = strangeness(f, table);
+  const cutouts = [];
+  patches(maskOf(s.e, w, h, 1), w, h).forEach((cells) => cutUp(f, s.e, cells, cutouts));
+  const list = cutouts.filter((t) => Math.max(t.rw, t.rh) > w * 0.2).map((t) => ({ cx: t.cx, cy: t.cy, bw: t.rw, bh: t.rh, turn: t.deg }));
+  const edges = frames(f, s.table, 0.26, quick ? 3 : 5);
+  edges.forEach((r) => { r.first *= r.bw ** 0.4; });
+  edges.sort((p, q) => q.first - p.first);
+  for (const r of edges) {
+    if (list.length > (quick ? 130 : 420)) break;
+    if (list.every((q) => Math.abs(q.cx - r.cx) > 4 || Math.abs(q.cy - r.cy) > 4 || Math.abs(q.bw - r.bw) > 6 || Math.abs(q.bh - r.bh) > 6)) list.push(r);
+  }
+  const good = list.map((r) => ({ ...r, ...judge(f, s.e, s.table, r) })).filter((r) => r.inside > 0.3 && r.worst > 0.3 && r.score > 0.55)
+    .map((r) => ({ ...r, gain: (r.score - 0.4) ** 4 * (r.bw * r.bh) ** 0.6 })).sort((p, q) => q.gain - p.gain).slice(0, quick ? 80 : 240);
+  const clash = good.map((p, i) => good.map((q, j) => i !== j && shared(p, q) > 0.14));
+  // The set that explains the most paper without overlapping: start from the clearest and swap while that helps.
+  const kept = settleOn(good, clash);
+  return inOrder(kept.map((r) => {
+    const q = traceQuad(f, s.e, s.table, r, 0.05);
+    return q.clear > 0.5 ? asQuad(q.quad, w, h, clamp(r.score + 0.1, 0, 1)) : asBox({ x0: r.cx - r.bw / 2, y0: r.cy - r.bh / 2, bw: r.bw, bh: r.bh, bill: true, turn: r.turn }, w, h, clamp(r.score, 0, 1));
+  }));
+}
+
+/** The one banknote this photo is of, or null. Coins are ignored. */
+export function findNote(img, w, h, table = null) {
+  const f = features(img, w, h);
+  let [score, box] = search(f, strangeness(f, table), true);
+  if (!table && score < 0.72) {
+    const t = describeRim(f);
+    if (t) { const again = search(f, compare(f, t), true); if (again[0] > score) [score, box] = again; }
+  }
+  return score > 0.42 ? box : null;
 }

@@ -105,6 +105,14 @@ export const issuerFields = (issuer) => ({
   appliesTo: issuer?.type === "historical" ? issuer.ids : [],
 });
 
+/** The photos of a piece as they are stored, each with the turn it is shown at. */
+export const photosOf = (p) => ["front", "back"].filter((s) => p.photos[s]).map((s) => ({ ...p.photos[s], side: s }));
+/** What the agent said about which way up the photos are, unless a person has already turned them. */
+export function upright(photos, g) {
+  const set = (photo, turn) => (photo && turn && photo.turn === undefined ? { ...photo, turn } : photo);
+  return { front: set(photos.front, g?.turn_front), back: set(photos.back, g?.turn_back) };
+}
+
 /** Editable form values ⇄ the stored item. */
 export const toForm = (p) => ({
   kind: p.kind, name: p.name, issuer: issuerKey(p.issuer), year: p.year, circa: p.circa, metal: p.metal,

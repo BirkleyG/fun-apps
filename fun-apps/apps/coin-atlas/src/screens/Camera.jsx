@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, Seg } from "../components/ui";
-import { oneArt, trayArt } from "../data/sample";
+import { noteArt, notesArt, oneArt, trayArt } from "../data/sample";
 import { sampleTray } from "../lib/art";
-import { findOne, findPieces, learnTable, refine } from "../lib/detect";
+import { findNote, findNotes, findOne, findPieces, learnTable, refine } from "../lib/detect";
+import { getPrefs, setPrefs } from "../lib/prefs";
 import { alike, crop, lightingAdvice, likeness, measure, pairSides } from "../lib/vision";
 
 const SMALL = 270; // analysis width: enough for 25 coins, cheap enough to run live
 const SHARP = 720; // width at which edges are traced once a photo is taken
+const NOTES = 405; // analysis width for several notes at once, which have more edges to tell apart
 const MAX_TRAY = 25;
+const MAX_NOTES = 10;
 const BUSY = 2.5; // a pattern this bold hides coins
 const SURE = 0.58; // below this, what was found is a guess: ask instead
 
@@ -80,8 +83,11 @@ function Adjust({ canvas, bill, onUse, onBack }) {
  *
  * purpose: "new" → onDone([{ front, back }]) for one piece or a tray;
  *          "side" → a single photo of the missing side; "retake" → one piece again.
+ * kind: what is being photographed, when that is known. Otherwise the person says, and it is remembered.
  */
-export default function Camera({ sample, purpose = "new", hint, startTray = false, onDone, onClose }) {
+export default function Camera({ sample, purpose = "new", hint, kind: given, startTray = false, onDone, onClose }) {
+  const [kind, setKind] = useState(given || getPrefs().shoot);
+  const notes = kind === "bill";
   const [tray, setTray] = useState(startTray);
   const [table, setTable] = useState(() => known(sample));
   const [phase, setPhase] = useState(() => (known(sample) ? "front" : "table"));
@@ -102,13 +108,16 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
   const file = useRef(null);
   const live = useRef({});
   const state = useRef({});
-  state.current = { tray, phase, still, pairs, front, table, byHand };
+  state.current = { tray, notes, phase, still, pairs, front, table, byHand };
+  // Whatever fires twice (the shutter, and the camera taking it by itself), the photos are handed over once.
+  const over = useRef(false);
+  const finish = (shots) => { if (over.current) return; over.current = true; onDone(shots); };
   useEffect(() => { if (!note) return undefined; const t = setTimeout(() => setNote(null), 5200); return () => clearTimeout(t); }, [note]);
 
   /* ---- where pictures come from: the camera, or the drawn sample ---- */
   useEffect(() => {
     if (sample) {
-      const specs = phase === "table" ? [] : tray ? trayArt() : [oneArt()];
+      const specs = phase === "table" ? [] : notes ? (tray ? notesArt() : [noteArt()]) : tray ? trayArt() : [oneArt()];
       live.current.src = sampleTray(specs, phase === "back" ? "back" : "front");
       const c = view.current?.querySelector("canvas");
       if (c) {
@@ -120,7 +129,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
       live.current.armed = true; // nobody can turn a drawn coin over
       live.current.n = 0;
     }
-  }, [sample, tray, phase]);
+  }, [sample, tray, notes, phase]);
   useEffect(() => {
     if (sample) return undefined;
     let stream;
@@ -137,7 +146,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
         const track = stream.getVideoTracks()[0];
         const can = track.getCapabilities?.() || {};
         // Phones cannot focus on a coin held close. Zoomed in, they can stand back, which also flattens the perspective.
-        if (can.zoom?.max >= 2 && !startTray) track.applyConstraints({ advanced: [{ zoom: 2 }] }).catch(() => undefined);
+        if (can.zoom?.max >= 2 && !startTray && !state.current.notes) track.applyConstraints({ advanced: [{ zoom: 2 }] }).catch(() => undefined);
         live.current.zoom = can.zoom?.max >= 2 ? (z) => track.applyConstraints({ advanced: [{ zoom: z }] }).catch(() => undefined) : null;
         if (can.torch) setTorch({ on: false, set: (on) => track.applyConstraints({ advanced: [{ torch: on }] }) });
       } catch (e) {
@@ -176,7 +185,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
   /** Find the piece, trace its edge on a sharper copy, cut it out. */
   const pick = (c, t, box) => {
     const { img, w, h } = look(c);
-    const found = box || findOne(img, w, h, t);
+    const found = box || (state.current.notes ? findNote : findOne)(img, w, h, t);
     if (!found || found.score < SURE) return null;
     const fine = look(c, SHARP);
     return cut(c, refine(fine.img, fine.w, fine.h, found, t));
@@ -196,9 +205,9 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
   const settle = useCallback((shot) => {
     const { phase: at, front: first } = state.current;
     setByHand(null);
-    if (purpose === "side") onDone([{ front: shot, back: null }]);
+    if (purpose === "side") finish([{ front: shot, back: null }]);
     else if (at === "front") { setFront(shot); setPhase("back"); Object.assign(live.current, { armed: !!sample, n: 0, last: null, face: null, gone: 0 }); }
-    else onDone([{ front: first, back: shot }]);
+    else finish([{ front: first, back: shot }]);
   }, [onDone, purpose]);
   const take = useCallback((c) => {
     if (!c) return;
@@ -206,9 +215,9 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
     const { tray: isTray, phase: at, table: on } = state.current;
     if (at === "table") { keepTable(c); return; }
     if (isTray) {
-      const { img, w, h } = look(c);
+      const { img, w, h } = look(c, state.current.notes ? NOTES : SMALL);
       const fine = look(c, SHARP * 1.4);
-      const found = findPieces(img, w, h, on?.table).map((b) => refine(fine.img, fine.w, fine.h, b, on?.table));
+      const found = (state.current.notes ? findNotes : findPieces)(img, w, h, on?.table).map((b) => refine(fine.img, fine.w, fine.h, b, on?.table));
       setStill({ url: c.toDataURL("image/jpeg", 0.7), canvas: c, boxes: found, off: new Set() });
       return;
     }
@@ -228,7 +237,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
       if (!c) return;
       const img = c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height);
       const bare = st.phase === "table";
-      const found = bare ? [] : st.tray ? findPieces(img, c.width, c.height, st.table?.table) : [findOne(img, c.width, c.height, st.table?.table)].filter(Boolean);
+      const found = bare ? [] : st.notes ? (st.tray ? findNotes(img, c.width, c.height, st.table?.table, true) : [findNote(img, c.width, c.height, st.table?.table)].filter(Boolean)) : st.tray ? findPieces(img, c.width, c.height, st.table?.table) : [findOne(img, c.width, c.height, st.table?.table)].filter(Boolean);
       const one = st.tray ? null : found[0];
       const m = measure(img, c.width, c.height, live.current.grey, one);
       live.current.grey = m.grey;
@@ -237,7 +246,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
       if (bare) { setSteady(0); setTip(light); return; }
       const moved = !!st.table && st.table.table.odd > 0.6 ? "This looks like a different surface. Tap 1 to photograph it." : null;
       if (st.tray) {
-        setTip(light || moved || (found.length > MAX_TRAY ? "Too many to read clearly. Split the tray." : null));
+        setTip(light || moved || (found.length > (st.notes ? MAX_NOTES : MAX_TRAY) ? "Too many to read clearly. Split the tray." : null));
         return;
       }
       // The back counts only once the front has really gone: out of view for a moment, or a different picture on it.
@@ -259,7 +268,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
       const good = one && one.score > SURE && live.current.armed && !spills && !light && still && crisp && !wait;
       live.current.n = good ? (live.current.n || 0) + 1 : Math.max(0, (live.current.n || 0) - 2);
       setSteady(Math.min(1, live.current.n / 5));
-      setTip(light || (!one ? moved || "Put one coin or note in the middle." : !live.current.armed ? "Turn it over." : spills ? "Move back until it all fits." : !still ? "Hold steady." : !crisp ? "Move back a little to focus." : null));
+      setTip(light || (!one ? moved || (st.notes ? "Put one note in the middle." : "Put one coin in the middle.") : !live.current.armed ? "Turn it over." : spills ? "Move back until it all fits." : !still ? "Hold steady." : !crisp ? "Move back a little to focus." : null));
       if (live.current.n >= 5) {
         live.current.n = 0;
         setSteady(0);
@@ -290,8 +299,8 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
         // Two photos are the two sides. Three are the table and then the two sides.
         const [f, b] = shots.slice(-2);
         const t = shots.length === 3 ? learnTable(...Object.values(look(shots[0]))) : null;
-        const whole = { x: 0, y: 0, w: 1, h: 1, round: false };
-        onDone([{ front: pick(f, t) || cut(f, whole), back: pick(b, t) || cut(b, whole) }]);
+        const whole = { x: 0, y: 0, w: 1, h: 1, round: false, bill: notes };
+        finish([{ front: pick(f, t) || cut(f, whole), back: pick(b, t) || cut(b, whole) }]);
       } else take(shots[0]);
     } catch (err) { setError(err.message); }
   };
@@ -321,7 +330,15 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
     setPicked(null);
   };
 
-  const skipBack = () => onDone(tray ? front.cut.map((f) => ({ front: f, back: null })) : [{ front, back: null }]);
+  const skipBack = () => finish(tray ? front.cut.map((f) => ({ front: f, back: null })) : [{ front, back: null }]);
+  const zoomTo = (many, flat) => live.current.zoom?.(many || flat ? 1 : 2); // a coin is small, a note is not
+  const switchTo = (k) => {
+    setKind(k);
+    if (!given) setPrefs({ shoot: k });
+    setBoxes([]);
+    Object.assign(live.current, { n: 0, last: null });
+    zoomTo(tray, k === "bill");
+  };
   const n = still ? still.boxes.length - still.off.size : boxes.length;
   const goTo = (k) => { // tap a finished step to do it again
     setBoxes([]); setStill(null); setByHand(null); setTip(null);
@@ -331,7 +348,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
   };
   const steps = [["table", "Background", table?.url], ["front", purpose === "side" ? "The side" : "Front", !tray && front?.data], ...(purpose === "side" ? [] : [["back", "Back", null]])];
   const at = steps.findIndex(([k]) => k === phase);
-  const ask = phase === "table" ? "Clear the surface and photograph it empty" : purpose === "side" ? hint || "Photograph the missing side" : phase === "front" ? (tray ? "Up to 25 coins, or about 8 notes, on a plain surface" : hint || "Front side first") : tray ? "Turn each one over where it sits" : "Now the reverse";
+  const ask = phase === "table" ? "Clear the surface and photograph it empty" : purpose === "side" ? hint || "Photograph the missing side" : phase === "front" ? (tray ? (notes ? "Up to 8 notes, a finger’s width apart" : "Up to 25 coins on a plain surface") : hint || "Front side first") : tray ? "Turn each one over where it sits" : "Now the reverse";
 
   if (pairs) {
     const both = pairs.filter((p) => p.front && p.back).length;
@@ -348,7 +365,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
             </li>
           ))}
         </ol>
-        <div className="dock"><button className="act" onClick={() => onDone(pairs)}>Send {pairs.length} to review</button></div>
+        <div className="dock"><button className="act" onClick={() => finish(pairs)}>Send {pairs.length} to review</button></div>
       </section>
     );
   }
@@ -379,7 +396,7 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
             ))}
           </div></div>
         )}
-        {byHand && <Adjust canvas={byHand} bill={!!front?.bill} onBack={() => setByHand(null)} onUse={(b) => settle(pick(byHand, table?.table, b))} />}
+        {byHand && <Adjust canvas={byHand} bill={notes || !!front?.bill} onBack={() => setByHand(null)} onUse={(b) => settle(pick(byHand, table?.table, b))} />}
         {flash > 0 && <div key={flash} className="flash" />}
         {error && <p className="blocked">{error}</p>}
       </div>
@@ -397,12 +414,13 @@ export default function Camera({ sample, purpose = "new", hint, startTray = fals
         ) : (
           <>
             <p className="camera-ask">{phase === "table" ? <><span>Then tap the shutter</span><button className="text" onClick={() => setPhase("front")}>Skip</button></> : tray ? <><b className="count">{n}</b> {n === 1 ? "piece" : "pieces"} in view</> : phase === "front" ? "Hold still and it takes itself" : ask}{phase === "back" && <button className="text" onClick={skipBack}>Skip the reverse</button>}</p>
+            {phase !== "back" && <Seg label="What are you photographing?" value={kind} onChange={switchTo} options={[["coin", tray ? "Coins" : "Coin"], ["bill", tray ? "Banknotes" : "Banknote"]]} />}
             <div className="shutter-row">
               <button className="icon big" onClick={() => file.current.click()} aria-label="Choose photos"><Icon name="image" /></button>
               <button className="shutter" onClick={shoot} aria-label="Take the photo" disabled={!!error && !sample}><i style={{ "--p": tray ? 0 : steady }} /></button>
-              {phase !== "back" && purpose === "new" ? <Seg label="Mode" value={tray ? "tray" : "one"} onChange={(v) => { setTray(v === "tray"); setBoxes([]); live.current.zoom?.(v === "tray" ? 1 : 2); }} options={[["one", "One"], ["tray", "Tray"]]} /> : <span className="spacer" />}
+              {phase !== "back" && purpose === "new" ? <Seg label="Mode" value={tray ? "tray" : "one"} onChange={(v) => { setTray(v === "tray"); setBoxes([]); zoomTo(v === "tray", notes); }} options={[["one", "One"], ["tray", "Tray"]]} /> : <span className="spacer" />}
             </div>
-            {sample && <p className="hint">Sample {phase === "table" ? "table" : tray ? "tray" : "coin"}. The real camera opens after you sign in.</p>}
+            {sample && <p className="hint">Sample {phase === "table" ? "table" : tray ? "tray" : notes ? "note" : "coin"}. The real camera opens after you sign in.</p>}
           </>
         )}
       </footer>

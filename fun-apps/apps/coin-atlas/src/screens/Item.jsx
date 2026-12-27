@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Face, Icon, IssuerName, PieceForm, Value } from "../components/ui";
-import { formToItem, issuerFields, issuerFromKey, showYear, toForm } from "../lib/pieces";
+import Turner from "../components/Turner";
+import { Face, Icon, IssuerName, PieceForm, Today, Value } from "../components/ui";
+import { formToItem, issuerFields, issuerFromKey, issuerKey, showYear, toForm } from "../lib/pieces";
 import { HIST_BY_ID } from "../data/historical";
 
 const EDGE = [-4, -3, -2, -1, 0, 1, 2, 3, 4];
 
 /** Turn it in your fingers: drag spins it with weight, letting go settles on a side. */
-function Turntable({ piece, onAdd }) {
+function Turntable({ piece, onAdd, onTurn }) {
   const body = useRef(null);
   const s = useRef({ a: piece.photos.front && piece.photos.back ? -360 : 0, v: 0, rest: 0, tilt: 0 });
   const [side, setSide] = useState("front");
@@ -69,16 +70,18 @@ function Turntable({ piece, onAdd }) {
       </div>
       <div className="stage-foot">
         <button className="text" onClick={() => settle(s.current.rest + 180)}><Icon name="flip" size={18} />{side === "front" ? "Front" : "Reverse"}</button>
+        {(piece.photos.front || piece.photos.back) && <button className="text" onClick={onTurn}><Icon name="turn" size={18} />Rotate</button>}
         {single && <button className="text" onClick={onAdd}><Icon name="scan" size={18} />Add {piece.photos.front ? "the reverse" : piece.photos.back ? "the front" : "photos"}</button>}
       </div>
     </div>
   );
 }
 
-export default function Item({ piece, people, store, onClose, onCountry, onAddSide, showValue, agent, say }) {
+export default function Item({ piece, people, store, onClose, onCountry, onAddSide, onRetake, showValue, agent, say }) {
   const [edit, setEdit] = useState(false);
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState("");
+  const [turning, setTurning] = useState(false);
   const { entry } = piece;
   const put = (item, extra = {}) => store.put({ ...entry, ...extra, items: entry.items.map((i) => (i.id === piece.itemId ? item : i)) });
   const stored = entry.items.find((i) => i.id === piece.itemId);
@@ -114,7 +117,7 @@ export default function Item({ piece, people, store, onClose, onCountry, onAddSi
         <button className="icon" onClick={onClose} aria-label="Back"><Icon name="back" /></button>
         <button className="icon" onClick={() => setEdit(true)} aria-label="Edit"><Icon name="pen" /></button>
       </header>
-      <Turntable piece={piece} onAdd={onAddSide} />
+      <Turntable piece={piece} onAdd={onAddSide} onTurn={() => setTurning(true)} />
       <article className="label paper">
         <button className="label-issuer" onClick={() => piece.issuer && onCountry(HIST_BY_ID.has(piece.issuer.id) ? issuerKey(piece.issuer) : piece.issuer.home)}><IssuerName issuer={piece.issuer} years /></button>
         <h2>{piece.name || "Untitled"}</h2>
@@ -125,14 +128,20 @@ export default function Item({ piece, people, store, onClose, onCountry, onAddSi
           {[piece.kind === "bill" ? "Banknote" : "Coin", piece.metal, piece.weight && `${piece.weight} g`, piece.diameter && `${piece.diameter} mm`].filter(Boolean).join(" · ")}
         </p>
         {showValue && piece.value && <Value piece={piece} />}
+        {showValue && <Today piece={piece} />}
       </article>
       <div className="below">
         {piece.notes && <p className="note">{piece.notes}</p>}
         {piece.by && <p className="hint">Added by {piece.by}</p>}
         {agent && thin && <button className="act ghost" disabled={!!busy} onClick={() => ask("research", () => agent.research(piece, stored))}><Icon name="spark" />{busy === "research" ? "Looking into it" : "Fill in what’s missing"}</button>}
         {agent && !thin && <button className="act ghost" disabled={!!busy} onClick={() => ask("fact", async () => ({ facts: [...piece.facts, await agent.fact(piece)] }))}><Icon name="spark" />{busy === "fact" ? "Looking into it" : "Tell me something else about it"}</button>}
+        <div className="more">
+          <button onClick={onRetake} disabled={!!busy}><Icon name="scan" size={18} />Photograph again</button>
+          {agent && <button disabled={!!busy} onClick={() => ask("again", () => agent.again(piece, stored))}><Icon name="spark" size={18} />{busy === "again" ? "Looking again" : "Re-estimate"}</button>}
+        </div>
         <button className="text danger" onClick={() => (sure ? remove() : setSure(true))} onBlur={() => setSure(false)}><Icon name="trash" size={18} />{sure ? "Tap again to remove it for good" : "Remove from the collection"}</button>
       </div>
+      {turning && <Turner piece={piece} onClose={() => setTurning(false)} onSave={(photos) => { setTurning(false); put({ ...stored, photos }).catch(() => say("Not saved. Check the connection and try again.")); }} />}
       {edit && <PieceForm title="Edit record" action="Save" initial={toForm(piece)} people={people} onSave={save} onClose={() => setEdit(false)} />}
     </section>
   );

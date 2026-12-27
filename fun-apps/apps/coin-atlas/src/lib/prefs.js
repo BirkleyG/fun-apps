@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 const KEY = "coin-atlas:prefs";
 const DEFAULTS = {
   agent: "devon", claudeKey: "", model: "claude-opus-5-6", agentUrl: "", agentToken: "",
-  showValue: true, flat: false,
+  showValue: true, flat: false, shoot: "coin",
 };
 const read = () => {
   try {

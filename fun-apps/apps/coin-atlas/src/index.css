@@ -221,6 +221,13 @@ input:focus, select:focus, textarea:focus { border-color: var(--lamp); outline: 
 .value b { font-weight: 640; color: var(--bone); }
 .value i { font-style: normal; font-size: 12px; border: 1px solid currentColor; padding: 0 5px; }
 .value.standout b { box-shadow: inset 0 -.5em 0 rgb(216 165 60 / .6); }
+.value.today { margin-top: 5px; } .value small { font-size: 13px; }
+.slip .value.today { margin-top: 4px; }
+.stage-foot { flex-wrap: wrap; justify-content: center; }
+.dishes { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 16px; margin: 18px 0 12px; } .dishes:has(.dish:only-child), .dishes.bill { grid-template-columns: minmax(0, 340px); justify-content: center; }
+.dish { margin: 0; text-align: center; font-size: 15px; } .dish [role=slider] { position: relative; touch-action: none; cursor: grab; } .dish .held { cursor: grabbing; }
+.dish [role=slider]::after { content: ""; position: absolute; left: 50%; top: -8px; bottom: -8px; border-left: 1px dashed var(--seal); opacity: 0; transition: opacity .2s; pointer-events: none; } .dish.free.held [role=slider]::after { opacity: .8; }
+.dishes.bill .face { width: 100%; aspect-ratio: 2.08; } .dish .face { pointer-events: none; } .dish figcaption { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 8px; color: var(--mid); } .dishes:not(.bill) figcaption { flex-direction: column; gap: 0; }
 .below { max-width: 560px; margin: 18px auto 0; display: grid; gap: 12px; }
 .note { font: italic 400 18px/1.4 var(--serif); }
 

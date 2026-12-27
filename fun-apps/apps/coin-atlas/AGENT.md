@@ -29,13 +29,15 @@ All the agent modes end in this object. The full JSON Schema is `GUESS_SCHEMA` i
   "metal": "Copper-nickel",
   "weight_g": 7,
   "diameter_mm": 27,
-  "blurb": "Two or three sentences, like a museum label.",
+  "blurb": "Two to four sentences: the story behind it.",
   "value_low_usd": 1,
   "value_high_usd": 3,
   "value_basis": "collector estimate",
   "value_confidence": "medium",
   "confidence": 0.72,
   "doubt": "Check the last digit of the date",
+  "turn_front": 0,
+  "turn_back": 180,
   "alternatives": [
     { "name": "2 Kronor", "issuer_code": "SE", "issuer_name": "Sweden", "year": "1957", "reason": "Swedish legend" }
   ]
@@ -48,6 +50,8 @@ All the agent modes end in this object. The full JSON Schema is `GUESS_SCHEMA` i
 - `issuer_code` is an ISO 3166 alpha-2 code, or the id of a historical state from `src/data/historical.js` (`soviet-union`, `yugoslavia`). If the code is empty or unknown, the app tries `issuer_name`.
 - If the piece was issued by a state that is gone, use that state and not its successor: a Yugoslav coin is `yugoslavia`, not `RS`. This is what puts it on the historical map.
 - `confidence` is 0 to 1. From 0.85 the piece is a "Strong match" and is included in "Confirm all". Below 0.85, send two or three `alternatives`, which become one-tap choices.
+- `blurb` is the story, not a description: who is shown and why, what was happening when it was issued, what became of it. The owner can already see the design.
+- `turn_front` and `turn_back` are the degrees clockwise to turn each photo so that the piece stands upright, or `null` (or left out) if you cannot tell. A note is rounded to quarter turns. Once a person has turned a photo by hand, theirs counts.
 - `value_basis` is `face value`, `melt value` or `collector estimate`. Leave both values `null` if you have no basis for a range.
 - Only a `name` or an issuer is required. Anything missing is left blank for the owner.
 
@@ -70,7 +74,7 @@ The app sends `POST` with `Content-Type: application/json`, and `Authorization: 
 ```
 
 - An image is either `base64` as above or `{ "type": "url", "url": "..." }`. There may be only one side.
-- `known` is set when the owner asks for the missing details of a piece already in the collection. Treat what it says as correct and complete the rest.
+- `known` is what the owner has said, or `null`. For a piece already in the collection it holds the record. For one in review it can hold `kind: "banknote"` (they chose Banknote in the camera) and `owner_says`, whatever they typed under "Re-estimate". Treat it as correct and complete the rest.
 - Answer `200` with the guess, or with `{ "guess": { ... } }`, within two minutes.
 
 The second task asks for another fun fact:
@@ -96,7 +100,9 @@ New scans are documents in `sharedApps/coin-atlas/entries`. The ones for you hav
 ```
 status        "review"
 agent.status  "waiting"
-items[0].photos  [{ url, side: "front" | "back", round }]
+items[0].photos  [{ url, side: "front" | "back", round, turn }]
+items[0].type    "coin" | "bill"
+said             what the owner told you about it, if anything
 ```
 
 `url` is a Firebase Storage download link, or a small `data:` image if the upload failed.
@@ -131,6 +137,10 @@ python3 -m unittest discover -s agent
 ## Photos
 
 Photos stay with a piece once it is approved: they are what the cabinet shows. They are deleted from Storage only when a scan is discarded or retaken. Pieces approved while photos were briefly deleted on approval (24 and 25 December 2026) have none; open one to photograph it again.
+
+## Exchange rates
+
+The agent has no part in these. For a piece whose country still uses that money (`src/data/currencies.js`: code, first year of the present unit, names), the app shows its face value in US dollars at the latest daily rate, from the free [currency-api](https://github.com/fawazahmed0/exchange-api). Old units, such as markka or pre-2005 lei, show none. Only the day's list of rates is requested; nothing about the collection is sent.
 
 ## Trying it
 
