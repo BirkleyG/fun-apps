@@ -393,6 +393,7 @@ textarea.field { font: inherit; font-size: 16px; color: var(--ink); resize: vert
 button.react:hover { background: var(--leaf-wash); }
 .react.on { background: var(--leaf); border-color: var(--leaf); color: var(--on-leaf); font-weight: 600; }
 .react.got { background: var(--leaf-wash); }
+.empty h2 { text-wrap: balance; }
 .gate-mark { display: inline-block; color: var(--leaf); margin-bottom: 10px; }
 .invite-who { display: grid; justify-items: center; text-align: center; gap: 8px; }
 .invite-who h3 { font-family: "Cormorant Garamond", serif; font-size: 28px; }

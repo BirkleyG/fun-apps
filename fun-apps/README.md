@@ -113,6 +113,21 @@ own art for any book, upload it from **Admin** (link at the bottom of the Fun Ap
 `/fun-apps/#admin`). Uploaded images replace the generated ones right away. Removing one goes back to
 the painting.
 
+### Friends (one-time setup)
+
+Friends, the Feed and nudges need the new blocks in `firestore.rules`. After deploying the app, publish
+the rules: Firebase console → Firestore Database → Rules → paste the whole of `fun-apps/firestore.rules` →
+Publish (or `firebase deploy --only firestore:rules` from `fun-apps/`). Until then the social tabs say
+"Friends isn't switched on yet" and everything else works as before. No indexes are needed.
+
+What friends can see lives apart from private reading data: `social/{uid}` (name, photo, time zone) and
+`social/{uid}/days/{date}` (chapters, thoughts, reactions), plus `inviteCodes`, `friendRequests`,
+`friendships` and `nudges`. Nudges also arrive as push notifications once the reminder secrets below
+exist, for people who have reminders switched on.
+
+Rules tests (needs Java): `cd scripts/rules-test && npm install && npm test`. App logic: `npm test` in
+`apps/bible-tracker`.
+
 ### Reminders (one-time setup)
 
 Reminders are Web Push notifications sent by the scheduled workflow

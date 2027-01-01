@@ -24,7 +24,7 @@ export const identity = (user) => ({
 });
 export const zone = () => ({
   tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
-  offsetMin: -new Date().getTimezoneOffset(),
+  offsetMin: 0 - new Date().getTimezoneOffset(), // never -0, which the rules wouldn't see as an integer
 });
 
 /** Create the profile and invite code, or refresh whatever changed. */

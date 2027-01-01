@@ -49,7 +49,8 @@ export function SocialGate({ social }) {
 export function NudgeBanner({ social, onRead }) {
   const { nudges, myToday } = social;
   if (!nudges.length || myToday) return null;
-  const names = nudges.map((n) => n.fromName.split(" ")[0]);
+  // The name comes from the friend's profile, not from whatever the nudge says.
+  const names = nudges.map((n) => (social.friends.find((f) => f.uid === n.from)?.name || "A friend").split(" ")[0]);
   const who = names.length > 2 ? `${names[0]} and ${names.length - 1} others` : names.join(" and ");
   return (
     <div className="nudge-banner" role="status">

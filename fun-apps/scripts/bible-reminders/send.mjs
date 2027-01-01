@@ -79,7 +79,8 @@ async function sendNudges() {
     if (n.pushed || n.seen) continue;
     const r = (await db.doc(`users/${n.to}/apps/bible-tracker-reminders`).get()).data();
     if (!r?.enabled) continue;
-    const payload = JSON.stringify({ title: `${n.fromName} nudged you`, body: "Read a chapter together today?", url: APP_URL, tag: "bible-nudge" });
+    const name = (await db.doc(`social/${n.from}`).get()).data()?.name || "A friend";
+    const payload = JSON.stringify({ title: `${name} nudged you`, body: "Read a chapter together today?", url: APP_URL, tag: "bible-nudge" });
     if (DRY) { console.log(`[dry-run] would nudge ${n.to}`); continue; }
     for (const sub of Object.values(r.subscriptions || {})) {
       try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload, { TTL: 6 * 3600 }); sent++; }

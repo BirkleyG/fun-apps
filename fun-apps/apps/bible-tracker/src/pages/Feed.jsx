@@ -65,7 +65,7 @@ function Post({ post, person, people, social, onWrite, toast }) {
             const r = REACTIONS.find((x) => x.id === type);
             return r && <span key={uid} className="react got"><Icon type={r.icon} size={14} />{people[uid]?.name.split(" ")[0] || "A friend"}</span>;
           })}
-          {when(post.date, clock) === "Today" && <button className="react" onClick={() => onWrite(post.chapters[post.chapters.length - 1])}><Icon type="message" size={14} />{post.notes?.length ? "Edit or add a thought" : "Add a thought"}</button>}
+          {social.sharing && when(post.date, clock) === "Today" && <button className="react" onClick={() => onWrite(post.chapters[post.chapters.length - 1])}><Icon type="message" size={14} />{post.notes?.length ? "Edit or add a thought" : "Add a thought"}</button>}
         </> : REACTIONS.map((r) => {
           const count = Object.values(reactions).filter((t) => t === r.id).length;
           const on = reactions[social.uid] === r.id;

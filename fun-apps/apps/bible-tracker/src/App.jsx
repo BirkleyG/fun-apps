@@ -233,7 +233,7 @@ export default function App() {
   );
 
   const todays = social.myToday?.chapters || [];
-  const write = (chapter) => setWriting(chapter);
+  const write = (chapter) => { clearToast(); setWriting(chapter); };
   const goRead = () => switchPage("main");
   const finishInvite = () => { clearInvite(); setInvite(""); };
 

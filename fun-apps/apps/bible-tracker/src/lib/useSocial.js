@@ -25,6 +25,7 @@ export function useSocial(user, ready, sharing) {
   const [depth, setDepth] = useState(PAGE);
   const [attempt, setAttempt] = useState(0);
   const [, setTick] = useState(0);
+  const tried = useRef("");
   const daysRef = useRef(days);
   daysRef.current = days;
 
@@ -49,6 +50,10 @@ export function useSocial(user, ready, sharing) {
 
   useEffect(() => {
     if (!on || !me) return;
+    // Try each version once: a rejected write rolls back locally and must not be retried in a loop.
+    const key = JSON.stringify([user.uid, api.identity(user), api.zone(), sharing]);
+    if (tried.current === key) return;
+    tried.current = key;
     api.syncProfile(user, me, sharing).catch(() => undefined);
   }, [on, me, user, sharing]);
 
