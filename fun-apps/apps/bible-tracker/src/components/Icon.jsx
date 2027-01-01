@@ -14,6 +14,7 @@ export function Icon({ type, size = 18, color = "currentColor", strokeWidth = 1.
     case "chevron-down":  return <svg {...p}><polyline points="6 9 12 15 18 9"/></svg>;
     case "chevron-right": return <svg {...p}><polyline points="9 18 15 12 9 6"/></svg>;
     case "x":        return <svg {...p}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>;
+    case "upload":   return <svg {...p}><path d="M8 9H6v12h12V9h-2"/><line x1="12" y1="3" x2="12" y2="15"/><polyline points="8 7 12 3 16 7"/></svg>;
     case "share":    return <svg {...p}><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>;
     case "drag":     return <svg {...p} fill={color} stroke="none"><circle cx="9" cy="5" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="9" cy="19" r="1.2"/><circle cx="15" cy="5" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="15" cy="19" r="1.2"/></svg>;
     case "moon":     return <svg {...p}><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>;

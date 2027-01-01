@@ -11,6 +11,7 @@ import { markReadToday } from "./lib/reminders";
 import { ArtProvider, artUrl, BookArt } from "./lib/assets";
 import { botanicalArt, bookTheme } from "./art/bookArt";
 import { Icon } from "./components/Icon";
+import { InstallButton } from "./components/Install";
 import { Confetti } from "./components/Confetti";
 import { Sheet, Toast } from "./components/ui";
 import { LogReading, NewPlan } from "./components/NewPlan";
@@ -55,7 +56,7 @@ export default function App() {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [loadState, setLoadState] = useState("idle"); // idle | loading | ready | error
   const [saveState, setSaveState] = useState("idle");
-  const [page, setPage] = useState("main");
+  const [page, setPage] = useState(() => (new URLSearchParams(location.search).has("install") ? "settings" : "main"));
   const [sheet, setSheet] = useState(null); // newPlan | log | plans | wrapped
   const [confetti, setConfetti] = useState(null);
   const [celebrate, setCelebrate] = useState(null);
@@ -391,6 +392,7 @@ function SignIn({ mode, error, onSignIn }) {
             <li><Icon type="leaf" size={16} color="var(--leaf)" />A painting for every book, synced across your devices.</li>
           </ul>
           <button className="btn btn-primary" style={{ marginTop: 18, width: "100%", padding: 13 }} onClick={onSignIn}>Sign in with Google</button>
+          <InstallButton className="btn btn-quiet btn-sm" style={{ marginTop: 8, width: "100%" }} />
           {error && <p className="tiny" style={{ color: "var(--berry)", marginTop: 10 }}>{error}</p>}
         </div>
       </div>

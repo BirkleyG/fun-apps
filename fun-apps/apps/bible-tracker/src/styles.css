@@ -398,3 +398,37 @@ button.react:hover { background: var(--leaf-wash); }
 .invite-who { display: grid; justify-items: center; text-align: center; gap: 8px; }
 .invite-who h3 { font-family: "Cormorant Garamond", serif; font-size: 28px; }
 .insight-switch { display: flex; justify-content: center; padding-top: 14px; }
+
+/* ── install guide ── */
+.install-seg { display: flex; justify-content: center; margin: 0 auto; width: max-content; }
+.walk { display: grid; justify-items: center; gap: 10px; margin: 14px 0; }
+.phone { position: relative; width: 190px; height: 320px; border: 6px solid #1c241d; border-radius: 28px; overflow: hidden; background: var(--paper); display: flex; flex-direction: column; font: 11px system-ui, sans-serif; color: var(--ink); }
+.ph-bar { display: flex; justify-content: space-between; align-items: center; min-height: 28px; padding: 0 10px; }
+.ph-url { background: var(--leaf-wash); border-radius: 8px; padding: 3px 12px; }
+.ph-page { flex: 1; padding: 12px; display: grid; gap: 8px; align-content: start; }
+.ph-page i { height: 46px; border-radius: 10px; background: var(--leaf-soft); }
+.ph-tools { display: flex; justify-content: space-around; align-items: center; height: 38px; border-top: 1px solid var(--line); }
+.phone .hit { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 6px; }
+.ph-menu, .ph-confirm, .ph-home { position: absolute; left: 0; right: 0; bottom: 0; background: var(--card-solid); animation: ph-up 0.3s ease-out; }
+.ph-menu { border-radius: 16px 16px 0 0; padding: 10px; display: grid; gap: 6px; box-shadow: var(--shadow-lg); }
+.ph-menu span { padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.ph-confirm { top: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+.ph-confirm img { width: 58px; border-radius: 13px; }
+.ph-confirm b { position: absolute; top: 14px; right: 14px; padding: 4px 8px; color: var(--leaf); }
+.ph-home { top: 0; display: grid; grid-template-columns: repeat(4, 34px); gap: 12px; justify-content: center; align-content: start; padding-top: 40px; background: var(--leaf-soft); }
+.ph-home > i, .ph-home img { width: 34px; height: 34px; border-radius: 9px; }
+.ph-home > i { background: var(--line-strong); }
+.ph-home > div { display: grid; justify-items: center; font-size: 8px; height: max-content; }
+.finger { position: absolute; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: rgba(168, 129, 47, 0.45); border: 2px solid var(--gold); animation: tap 1.3s ease-in-out infinite; pointer-events: none; }
+.ios .at-browser { left: 50%; top: 289px; }
+.android .at-browser { left: 166px; top: 14px; }
+.ios .at-menu { left: 75%; top: 245px; }
+.android .at-menu { left: 75%; top: 245px; }
+.at-confirm { left: 152px; top: 26px; }
+.at-home { left: 112px; top: 103px; }
+.walk-steps { padding-left: 20px; display: grid; gap: 6px; width: 100%; color: var(--ink-3); }
+.walk-steps button { vertical-align: top; text-align: left; line-height: 1.4; color: inherit; }
+.walk-steps .on { color: var(--ink); font-weight: 600; }
+@keyframes tap { 0%, 100% { transform: scale(1.15); opacity: 0.6; } 50% { transform: scale(0.75); opacity: 1; } }
+@keyframes ph-up { from { transform: translateY(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .finger, .ph-menu, .ph-confirm, .ph-home { animation: none; } }

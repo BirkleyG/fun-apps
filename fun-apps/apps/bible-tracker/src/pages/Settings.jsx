@@ -7,6 +7,7 @@ import {
   loadReminder, permission, pushServerConfigured, pushSupported, removeDevice, saveReminder, testNotification, thisDeviceId,
 } from "../lib/reminders";
 import { isGoalComplete } from "../lib/plans";
+import { InstallButton } from "../components/Install";
 
 export const TRANSLATIONS = ["ESV", "NIV", "NLT", "CSB", "NKJV", "KJV", "NASB", "NRSVUE", "MSG"];
 
@@ -24,6 +25,8 @@ export default function Settings({ user, settings, onSettings, goals, onUpdateGo
           <Icon type="chevron-right" size={18} />
         </div>
       </button>
+
+      <InstallButton style={{ width: "100%" }} />
 
       <ReminderSettings user={user} toast={toast} />
 
