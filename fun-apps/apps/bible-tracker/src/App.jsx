@@ -290,7 +290,7 @@ export default function App() {
 
         <nav className="tabbar">
           <div className="tabbar-inner">
-            {[["main", "book", "Reading"], ["friends", "users", "Friends"], ["feed", "message", "Feed"], ["analytics", "chart", "Analytics"], ["settings", "settings", "Settings"]].map(([id, icon, label]) => (
+            {[["friends", "users", "Friends"], ["feed", "message", "Feed"], ["main", "book", "Reading"], ["analytics", "chart", "Analytics"], ["settings", "settings", "Settings"]].map(([id, icon, label]) => (
               <button key={id} className={`tab ${page === id ? "active" : ""}`} onClick={() => switchPage(id)} aria-current={page === id ? "page" : undefined}>
                 <Icon type={icon} size={21} /><span>{label}</span>
                 {id === "friends" && social.badge > 0 && <em className="badge num" aria-label={`${social.badge} new`}>{social.badge}</em>}

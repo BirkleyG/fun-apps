@@ -1,8 +1,8 @@
-const CACHE_NAME = "bible-tracker-v4";
+const CACHE_NAME = "bible-tracker-v5";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(["./", "./index.html", "./manifest.webmanifest", "./icon-192.png"]))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(["./", "./index.html", "./manifest.webmanifest", "./app-192.png"]))
   );
   self.skipWaiting();
 });
@@ -55,8 +55,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || "Time for Scripture", {
       body: data.body || "Your next chapter is waiting.",
-      icon: scope + "icon-192.png",
-      badge: scope + "icon-192.png",
+      icon: scope + "app-192.png",
+      badge: scope + "app-192.png",
       tag: data.tag || "bible-reminder",
       renotify: true,
       data: { url: data.url || scope },

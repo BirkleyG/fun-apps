@@ -95,8 +95,8 @@ export async function testNotification(body = "This is what your reminder will l
   const reg = await navigator.serviceWorker.ready;
   await reg.showNotification("Time for Scripture", {
     body, tag: "bible-reminder-test",
-    icon: `${import.meta.env.BASE_URL}icon-192.png`,
-    badge: `${import.meta.env.BASE_URL}icon-192.png`,
+    icon: `${import.meta.env.BASE_URL}app-192.png`,
+    badge: `${import.meta.env.BASE_URL}app-192.png`,
     data: { url: window.location.href },
   });
 }

@@ -80,8 +80,8 @@ function Walkthrough({ platform }) {
         <div className="ph-page"><i /><i /><i /></div>
         {platform === "ios" && <div className="ph-tools"><span>‹</span><span>›</span><b className={s.screen === "browser" ? "hit" : ""}><Icon type="upload" size={16} /></b><span><Icon type="book" size={14} /></span><span>⧉</span></div>}
         {s.screen === "menu" && <div className="ph-menu">{s.rows.map((r) => <span key={r} className={r === s.target ? "hit" : ""}>{r}</span>)}</div>}
-        {s.screen === "confirm" && <div className="ph-confirm"><img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" /><span>Scripture</span><b className="hit">{s.target}</b></div>}
-        {s.screen === "home" && <div className="ph-home">{[0, 1, 2, 3, 4, 5].map((n) => <i key={n} />)}<div className="hit"><img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" /><span>Scripture</span></div></div>}
+        {s.screen === "confirm" && <div className="ph-confirm"><img src={`${import.meta.env.BASE_URL}app-192.png`} alt="" /><span>Scripture</span><b className="hit">{s.target}</b></div>}
+        {s.screen === "home" && <div className="ph-home">{[0, 1, 2, 3, 4, 5].map((n) => <i key={n} />)}<div className="hit"><img src={`${import.meta.env.BASE_URL}app-192.png`} alt="" /><span>Scripture</span></div></div>}
         <span key={i} className={`finger at-${s.screen}`} />
       </div>
       <ol className="walk-steps">
