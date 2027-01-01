@@ -8,7 +8,7 @@ import { isGoalComplete, normalizeReadings } from "./lib/plans";
 import { readTodayCount, streaksFromDates } from "./lib/stats";
 import { playChoir } from "./lib/choir";
 import { markReadToday } from "./lib/reminders";
-import { ArtProvider, BookArt } from "./lib/assets";
+import { ArtProvider, artUrl, BookArt } from "./lib/assets";
 import { botanicalArt, bookTheme } from "./art/bookArt";
 import { Icon } from "./components/Icon";
 import { Confetti } from "./components/Confetti";
@@ -272,7 +272,7 @@ export default function App() {
 }
 
 function Backdrop({ mode }) {
-  const src = useMemo(() => botanicalArt({ mode, w: 900, h: 1400, seed: "Scripture garden" }), [mode]);
+  const src = useMemo(() => (mode === "dark" ? botanicalArt({ mode, w: 900, h: 1400, seed: "Scripture garden" }) : artUrl("backdrop")), [mode]);
   return <div className="backdrop" style={{ backgroundImage: `url("${src}")` }} aria-hidden />;
 }
 
@@ -334,15 +334,19 @@ function Splash({ mode, text, children }) {
 
 function SignIn({ mode, error, onSignIn }) {
   const bg = useMemo(() => botanicalArt({ mode, w: 900, h: 1400, seed: "Scripture garden" }), [mode]);
-  const art = useMemo(() => botanicalArt({ mode, w: 720, h: 380, seed: "In the beginning", motif: "tree", palette: ["#7FA68A", "#C9A25A", "#9DBB7E"] }), [mode]);
   return (
     <div className="center-screen">
       <div className="backdrop" style={{ backgroundImage: `url("${bg}")` }} />
       <div className="signin card">
-        <div className="art"><img className="book-art" src={art} alt="" /></div>
+        <div className="art"><img className="book-art" src={artUrl("signin")} alt="" /></div>
         <div className="body">
           <h1>Scripture</h1>
-          <p className="muted" style={{ marginTop: 8, lineHeight: 1.5 }}>Walk through the Bible one chapter at a time. Sign in to keep your reading in sync across your devices.</p>
+          <p className="muted" style={{ marginTop: 8, lineHeight: 1.5 }}>Walk through the Bible one chapter at a time.</p>
+          <ul>
+            <li><Icon type="target" size={16} color="var(--leaf)" />Pick a plan and always know what to read next.</li>
+            <li><Icon type="flame" size={16} color="var(--leaf)" />Build a streak and watch your progress grow.</li>
+            <li><Icon type="leaf" size={16} color="var(--leaf)" />A painting for every book, synced across your devices.</li>
+          </ul>
           <button className="btn btn-primary" style={{ marginTop: 18, width: "100%", padding: 13 }} onClick={onSignIn}>Sign in with Google</button>
           {error && <p className="tiny" style={{ color: "var(--berry)", marginTop: 10 }}>{error}</p>}
         </div>

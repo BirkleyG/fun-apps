@@ -6,6 +6,9 @@ import { db } from "../firebase";
 import { bookArt } from "../art/bookArt";
 
 const KEY = "bt-art-manifest";
+
+/** Painted artwork that ships with the app (public/art). */
+export const artUrl = (name) => `${import.meta.env.BASE_URL}art/${name.toLowerCase().replace(/ /g, "-")}.webp`;
 const ArtContext = createContext({ manifest: {}, mode: "light" });
 
 function readCached() { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { return {}; } }
@@ -32,11 +35,13 @@ export function useBookArtSrc(book, shape = "banner") {
 
 export function BookArt({ book, shape = "banner", className = "", style, alt = "" }) {
   const { uploaded, generated } = useBookArtSrc(book, shape);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [uploaded]);
+  // Admin upload, then the shipped painting, then the generated watercolour.
+  const sources = [uploaded, book && artUrl(book), generated].filter(Boolean);
+  const [failed, setFailed] = useState(0);
+  useEffect(() => setFailed(0), [uploaded, book]);
   return createElement("img", {
-    src: uploaded && !failed ? uploaded : generated,
-    onError: () => setFailed(true),
+    src: sources[Math.min(failed, sources.length - 1)],
+    onError: () => setFailed((n) => n + 1),
     alt, loading: "lazy", decoding: "async", draggable: false,
     className: `book-art ${className}`, style,
   });

@@ -149,7 +149,7 @@ export default function App() {
 function Launcher() {
   const apps: AppTile[] = [
     {
-      title: "Bible Tracker",
+      title: "Scripture",
       subtitle: "Reading plans, progress, cadence, and chapter-level momentum.",
       signal: "BT",
       meta: "Devotional focus",

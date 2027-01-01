@@ -1,6 +1,5 @@
 // Every app's uploadable artwork, in one place. To give another app an asset library,
 // add an entry here and have that app read Firestore appAssets/{appId}.
-import { bookArt } from "../../../bible-tracker/src/art/bookArt.js";
 import { BIBLE_BOOKS } from "../../../bible-tracker/src/data/books.js";
 
 export type AssetSlot = {
@@ -24,7 +23,7 @@ export type AssetApp = { id: string; name: string; href: string; collections: As
 export const ASSET_APPS: AssetApp[] = [
   {
     id: "bible-tracker",
-    name: "Bible Tracker",
+    name: "Scripture",
     href: "./bible-tracker/",
     collections: [
       {
@@ -37,7 +36,7 @@ export const ASSET_APPS: AssetApp[] = [
           id: b.name,
           label: b.name,
           group: b.testament === "OT" ? "Old Testament" : "New Testament",
-          preview: () => bookArt(b.name, { shape: "banner", mode: "light" }),
+          preview: () => `./bible-tracker/art/${b.name.toLowerCase().replace(/ /g, "-")}.webp`,
         })),
       },
     ],

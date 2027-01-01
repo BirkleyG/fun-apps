@@ -23,7 +23,7 @@ export default function Reading({ goal, settings, streak, readToday, onComplete,
 
   useEffect(() => { setGroupsShown(5); }, [goal?.id]);
   useEffect(() => {
-    if (settings.autoScroll && heroRef.current) setTimeout(() => heroRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 250);
+    if (settings.autoScroll && heroRef.current && !window.matchMedia("(min-width: 1000px)").matches) setTimeout(() => heroRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 250);
   }, [goal?.id, settings.autoScroll]);
 
   if (!goal) return <Welcome onNewPlan={onNewPlan} />;
@@ -40,7 +40,8 @@ export default function Reading({ goal, settings, streak, readToday, onComplete,
   const tap = (e, ch) => { const r = e.currentTarget.getBoundingClientRect(); onComplete(ch, { x: r.left + r.width / 2, y: r.top + r.height / 2 }); };
 
   return (
-    <div className="page">
+    <div className="page reading">
+      <div className="col">
       <div>
         <p className="eyebrow">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p>
         <p className="display" style={{ fontSize: 30, lineHeight: 1.1, marginTop: 2 }}>{greeting()}{readToday ? ", well read." : "."}</p>
@@ -66,7 +67,7 @@ export default function Reading({ goal, settings, streak, readToday, onComplete,
               <button key={ch} className="history-row" onClick={() => onUncomplete(ch)} title="Mark as unread">
                 <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
                   <Icon type="check-circle" size={15} color="var(--leaf-2)" />
-                  <s>{ch}</s>
+                  <span>{ch}</span>
                 </span>
                 <span className="tiny faint" style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   {dateMap[ch] ? fmtShort(dateMap[ch]) : "earlier"} <Icon type="undo" size={12} />
@@ -77,7 +78,9 @@ export default function Reading({ goal, settings, streak, readToday, onComplete,
         </section>
       )}
 
-      {groups.length > 0 && <>
+      </div>
+
+      {groups.length > 0 && <div className="col">
         <div className="section-title"><span className="eyebrow">Coming up</span><span className="tiny faint">{remaining.length - 1} chapters</span></div>
         {groups.slice(0, groupsShown).map((g, gi) => (
           <section key={`${g.book}-${gi}`} className="book-group">
@@ -95,7 +98,7 @@ export default function Reading({ goal, settings, streak, readToday, onComplete,
             Show more ({groups.length - groupsShown} more book{groups.length - groupsShown !== 1 ? "s" : ""})
           </button>
         )}
-      </>}
+      </div>}
     </div>
   );
 }

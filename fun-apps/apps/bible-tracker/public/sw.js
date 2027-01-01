@@ -1,4 +1,4 @@
-const CACHE_NAME = "bible-tracker-v3";
+const CACHE_NAME = "bible-tracker-v4";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
