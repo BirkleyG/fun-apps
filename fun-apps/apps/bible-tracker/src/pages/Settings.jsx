@@ -27,6 +27,10 @@ export default function Settings({ user, settings, onSettings, goals, onUpdateGo
 
       <ReminderSettings user={user} toast={toast} />
 
+      <Card title="Friends">
+        <Row icon="users" label="Share my reading with friends" desc="Accepted friends see the chapters you mark as read and your thoughts. Turn off to hide them; chapters read while off are never shared." on={settings.shareReading !== false} onChange={(v) => set("shareReading", v)} />
+      </Card>
+
       <Card title="Reading">
         <div className="set-row">
           <div className="lbl"><Icon type={settings.theme === "dark" ? "moon" : "sun"} size={16} color="var(--ink-3)" /><div>Appearance<p>Morning garden or evening garden</p></div></div>

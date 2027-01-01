@@ -19,9 +19,14 @@ import Reading from "./pages/Reading";
 import Analytics from "./pages/Analytics";
 import Discoveries from "./pages/Discoveries";
 import Settings from "./pages/Settings";
+import Friends from "./pages/Friends";
+import Feed from "./pages/Feed";
+import { captureInvite, clearInvite, InviteSheet, NudgeBanner, pendingInvite, ThoughtPrompt, ThoughtSheet } from "./components/social";
+import { useSocial } from "./lib/useSocial";
 
 const appDocRef = (uid) => doc(db, "users", uid, "apps", "bible-tracker");
-const DEFAULT_SETTINGS = { theme: "light", crossGoalSharing: false, autoScroll: true, audio: true, translation: "ESV" };
+const DEFAULT_SETTINGS = { theme: "light", crossGoalSharing: false, autoScroll: true, audio: true, translation: "ESV", shareReading: true };
+captureInvite();
 
 function useResolvedTheme(pref) {
   const [sys, setSys] = useState(() => window.matchMedia?.("(prefers-color-scheme: dark)").matches);
@@ -59,6 +64,14 @@ export default function App() {
   const pending = useRef(null);
   const markedDay = useRef(null);
   const contentRef = useRef(null);
+  const [insight, setInsight] = useState("stats"); // stats | discoveries
+  const [prompt, setPrompt] = useState(null); // chapter just read, offered for a thought
+  const [writing, setWriting] = useState(null);
+  const [invite, setInvite] = useState(pendingInvite);
+  const social = useSocial(user, loadState === "ready", settings.shareReading !== false);
+  // Latest readings for undo buttons created during an earlier render.
+  const readingsRef = useRef({ goals, randomReadings });
+  readingsRef.current = { goals, randomReadings };
 
   const mode = useResolvedTheme(settings.theme);
   const showToast = useCallback((text, action, ms) => setToast({ id: Date.now(), text, action, ms }), []);
@@ -154,6 +167,8 @@ export default function App() {
     if (settings.audio) playChoir();
     navigator.vibrate?.(12);
     noteReadToday();
+    social.publish(ch, entry.date);
+    if (social.status === "on" && social.sharing) setPrompt(ch);
 
     const bk = getBook(ch);
     const done = new Set([...(activeGoal.readings || []).map((r) => r.chapter), ch]);
@@ -165,6 +180,14 @@ export default function App() {
   };
 
   const uncomplete = (ch, ts) => {
+    // Take it back from friends too, unless the same day still has it from somewhere else.
+    const hit = (r, g) => (ts != null ? r.ts === ts : g.id === activeGoalId) && r.chapter === ch;
+    const { goals: all, randomReadings: extra } = readingsRef.current;
+    const dates = new Set(all.flatMap((g) => (g.readings || []).filter((r) => hit(r, g) && !r.backfilled && r.date).map((r) => r.date)));
+    if (ts != null) dates.add(todayStr());
+    const kept = [...extra, ...all.flatMap((g) => (g.readings || []).filter((r) => !hit(r, g) && !r.backfilled))];
+    dates.forEach((date) => { if (!kept.some((r) => r.chapter === ch && r.date === date)) social.unpublish(ch, date); });
+    setPrompt((p) => (p === ch ? null : p));
     setGoals((p) => p.map((g) => {
       if (ts == null && g.id !== activeGoalId) return g;
       const readings = (g.readings || []).filter((r) => !(r.chapter === ch && (ts == null || r.ts === ts)));
@@ -174,13 +197,16 @@ export default function App() {
 
   const askUncomplete = (ch) => {
     const prev = activeGoal?.readings?.find((r) => r.chapter === ch);
+    const shared = social.byPerson[user.uid]?.some((d) => d.date === prev?.date && d.chapters?.includes(ch));
     uncomplete(ch);
-    if (prev) showToast(`${ch} marked unread`, { label: "Undo", run: () => setGoals((p) => p.map((g) => (g.id === activeGoalId ? { ...g, readings: [...(g.readings || []), prev] } : g))) });
+    if (prev) showToast(`${ch} marked unread`, { label: "Undo", run: () => { if (shared) social.publish(ch, prev.date); setGoals((p) => p.map((g) => (g.id === activeGoalId ? { ...g, readings: [...(g.readings || []), prev] } : g))); } });
   };
 
   const logRandom = (ch) => {
     setRandomReadings((p) => [...p, { chapter: ch, date: todayStr(), ts: Date.now() }]);
     noteReadToday();
+    social.publish(ch, todayStr());
+    if (social.status === "on" && social.sharing) setPrompt(ch);
     showToast(`Logged ${ch}`);
   };
 
@@ -205,6 +231,11 @@ export default function App() {
       <button className="btn btn-primary" style={{ marginTop: 16 }} onClick={() => load(user.uid)}>Try again</button>
     </Splash>
   );
+
+  const todays = social.myToday?.chapters || [];
+  const write = (chapter) => setWriting(chapter);
+  const goRead = () => switchPage("main");
+  const finishInvite = () => { clearInvite(); setInvite(""); };
 
   const donePct = activeGoal?.chapters.length ? new Set((activeGoal.readings || []).map((r) => r.chapter)).size / activeGoal.chapters.length : 0;
 
@@ -242,18 +273,26 @@ export default function App() {
         </header>
 
         <main className="content" ref={contentRef}>
-          {page === "main" && <Reading goal={activeGoal} settings={settings} streak={streak} readToday={readToday} onComplete={complete} onUncomplete={askUncomplete} onNewPlan={() => setSheet("newPlan")} />}
-          {page === "analytics" && <Analytics goals={goals} randomReadings={randomReadings} activeGoalId={activeGoalId} onOpenWrapped={() => setSheet("wrapped")} />}
-          {page === "discoveries" && <Discoveries goals={goals} randomReadings={randomReadings} />}
+          {page === "main" && <Reading goal={activeGoal} settings={settings} streak={streak} readToday={readToday} onComplete={complete} onUncomplete={askUncomplete} onNewPlan={() => setSheet("newPlan")}
+            banner={<NudgeBanner social={social} />}
+            prompt={prompt && <ThoughtPrompt chapter={prompt} onWrite={() => write(prompt)} onDismiss={() => setPrompt(null)} />} />}
+          {page === "friends" && <Friends social={social} onRead={goRead} onInviteCode={setInvite} toast={showToast} />}
+          {page === "feed" && <Feed social={social} onWrite={write} onFriends={() => switchPage("friends")} toast={showToast} />}
+          {page === "analytics" && <div className="insight-switch"><div className="seg">
+            {[["stats", "Your stats"], ["discoveries", "Discoveries"]].map(([k, l]) => <button key={k} className={insight === k ? "on" : ""} onClick={() => setInsight(k)}>{l}</button>)}
+          </div></div>}
+          {page === "analytics" && insight === "stats" && <Analytics goals={goals} randomReadings={randomReadings} activeGoalId={activeGoalId} onOpenWrapped={() => setSheet("wrapped")} />}
+          {page === "analytics" && insight === "discoveries" && <Discoveries goals={goals} randomReadings={randomReadings} />}
           {page === "settings" && <Settings user={user} settings={settings} onSettings={setSettings} goals={goals} onUpdateGoal={updateGoal} onDeleteGoal={deleteGoal}
             onOpenWrapped={() => setSheet("wrapped")} toast={showToast} onSignOut={() => { flush(); signOut(auth).catch(() => undefined); }} />}
         </main>
 
         <nav className="tabbar">
           <div className="tabbar-inner">
-            {[["main", "book", "Reading"], ["analytics", "chart", "Analytics"], ["discoveries", "compass", "Discoveries"], ["settings", "settings", "Settings"]].map(([id, icon, label]) => (
+            {[["main", "book", "Reading"], ["friends", "users", "Friends"], ["feed", "message", "Feed"], ["analytics", "chart", "Analytics"], ["settings", "settings", "Settings"]].map(([id, icon, label]) => (
               <button key={id} className={`tab ${page === id ? "active" : ""}`} onClick={() => switchPage(id)} aria-current={page === id ? "page" : undefined}>
                 <Icon type={icon} size={21} /><span>{label}</span>
+                {id === "friends" && social.badge > 0 && <em className="badge num" aria-label={`${social.badge} new`}>{social.badge}</em>}
               </button>
             ))}
           </div>
@@ -263,6 +302,10 @@ export default function App() {
         {sheet === "log" && <LogReading onClose={() => setSheet(null)} onLog={logRandom} />}
         {sheet === "wrapped" && <BibleWrapped goals={goals} randomReadings={randomReadings} onClose={() => setSheet(null)} />}
         {sheet === "plans" && <PlanList goals={goals} activeGoalId={activeGoalId} onPick={(id) => { setActiveGoalId(id); setSheet(null); }} onNew={() => setSheet("newPlan")} onClose={() => setSheet(null)} />}
+        {writing && <ThoughtSheet initial={writing} chapters={todays.includes(writing) ? todays : [...todays, writing]} notes={social.myToday?.notes}
+          onClose={() => setWriting(null)}
+          onSave={(note) => { setPrompt(null); social.addNote(note).catch(() => showToast("Your thought couldn't be shared. Try again in a moment.")); showToast("Shared with your friends"); }} />}
+        {invite && social.status === "on" && <InviteSheet social={social} code={invite} onDone={finishInvite} toast={showToast} />}
         {celebrate && <Celebration {...celebrate} onClose={() => setCelebrate(null)} />}
         <Confetti origin={confetti} />
         <Toast toast={toast} onDone={clearToast} />

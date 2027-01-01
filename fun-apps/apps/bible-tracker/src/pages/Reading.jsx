@@ -9,7 +9,7 @@ import { bookProgressInPlan } from "../lib/plans";
 export const readUrl = (chapter, translation = "ESV") =>
   `https://www.biblegateway.com/passage/?search=${encodeURIComponent(chapter)}&version=${encodeURIComponent(translation)}`;
 
-export default function Reading({ goal, settings, streak, readToday, onComplete, onUncomplete, onNewPlan }) {
+export default function Reading({ goal, settings, streak, readToday, onComplete, onUncomplete, onNewPlan, banner, prompt }) {
   const heroRef = useRef(null);
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [groupsShown, setGroupsShown] = useState(5);
@@ -47,6 +47,8 @@ export default function Reading({ goal, settings, streak, readToday, onComplete,
         <p className="display" style={{ fontSize: 30, lineHeight: 1.1, marginTop: 2 }}>{greeting()}{readToday ? ", well read." : "."}</p>
       </div>
 
+      {banner}
+
       <div className="today">
         <div><b className="num">{streak.current}</b><span className="eyebrow"><Icon type="flame" size={12} color="var(--gold)" />day streak</span></div>
         <div><b className="num">{readToday}</b><span className="eyebrow"><Icon type="leaf" size={12} color="var(--leaf-2)" />read today</span></div>
@@ -55,6 +57,8 @@ export default function Reading({ goal, settings, streak, readToday, onComplete,
 
       {next ? <NextCard refEl={heroRef} goal={goal} next={next} remaining={remaining.length} settings={settings} onTap={tap} />
         : <PlanComplete goal={goal} />}
+
+      {prompt}
 
       {history.length > 0 && (
         <section className="card" style={{ padding: "8px 6px" }}>

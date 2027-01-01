@@ -69,6 +69,27 @@ function compose({ next, streak, readToday }) {
   return { title, body, url: APP_URL, tag: "bible-reminder" };
 }
 
+// Friend nudges (nudges/{from}_{to}) not yet pushed, to people with reminders switched on.
+async function sendNudges() {
+  const since = admin.firestore.Timestamp.fromMillis(Date.now() - 12 * 3600 * 1000);
+  const snaps = await db.collection("nudges").where("createdAt", ">", since).get();
+  let sent = 0;
+  for (const snap of snaps.docs) {
+    const n = snap.data();
+    if (n.pushed || n.seen) continue;
+    const r = (await db.doc(`users/${n.to}/apps/bible-tracker-reminders`).get()).data();
+    if (!r?.enabled) continue;
+    const payload = JSON.stringify({ title: `${n.fromName} nudged you`, body: "Read a chapter together today?", url: APP_URL, tag: "bible-nudge" });
+    if (DRY) { console.log(`[dry-run] would nudge ${n.to}`); continue; }
+    for (const sub of Object.values(r.subscriptions || {})) {
+      try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, payload, { TTL: 6 * 3600 }); sent++; }
+      catch (e) { console.warn(`nudge push failed (${e.statusCode || "?"})`); }
+    }
+    await snap.ref.update({ pushed: true });
+  }
+  console.log(`Sent ${sent} nudge notification(s).`);
+}
+
 async function main() {
   const userRefs = await db.collection("users").listDocuments();
   const refs = userRefs.map((u) => u.collection("apps").doc("bible-tracker-reminders"));
@@ -125,6 +146,7 @@ async function main() {
     }
   }
   console.log(`Checked ${checked} reminder setting(s); sent ${sent} notification(s).`);
+  await sendNudges();
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
