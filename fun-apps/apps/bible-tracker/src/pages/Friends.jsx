@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Icon } from "../components/Icon";
-import { Card } from "../components/ui";
-import { Avatar, NudgeBanner, SocialGate } from "../components/social";
+import { Card, Sheet } from "../components/ui";
+import { Avatar, NudgeBanner, SharedNote, SocialGate } from "../components/social";
 import { inviteLink, parseCode, readingToday, summarizeChapters } from "../lib/socialLogic";
 
 export default function Friends({ social, onRead, onInviteCode, toast }) {
   const [managing, setManaging] = useState(false);
+  const [viewing, setViewing] = useState(null); // friend whose shared notes are open
   const gate = SocialGate({ social });
   if (gate) return gate;
 
@@ -63,11 +64,22 @@ export default function Friends({ social, onRead, onInviteCode, toast }) {
                   </button>
                   <button className="link-btn" onClick={() => text(f)}>or send a text</button>
                 </>}
+              {!managing && social.sharedByPerson[f.uid]?.length > 0 && <button className="link-btn" onClick={() => setViewing(f)}>Verses and notes</button>}
             </Bubble>
           ))}
         </ul>
       ) : (
         <Card><p className="muted">Invite a close friend or two. Each morning you'll see who has read, and you can give a friendly nudge to anyone who hasn't yet.</p></Card>
+      )}
+
+      {viewing && friends.some((f) => f.uid === viewing.uid) && (
+        <Sheet title={viewing.name} subtitle="Verses and reflections shared with friends" onClose={() => setViewing(null)}>
+          <div style={{ display: "grid", gap: 16 }}>
+            {(social.sharedByPerson[viewing.uid] || []).map((n) => <SharedNote key={n.chapter} note={n} />)}
+            {!social.sharedByPerson[viewing.uid]?.length && <p className="muted">Nothing shared right now.</p>}
+            {social.sharedByPerson[viewing.uid]?.length > 0 && social.hasMore && <button className="btn btn-ghost btn-sm" onClick={social.more}>Show more</button>}
+          </div>
+        </Sheet>
       )}
 
       <AddFriends social={social} onInviteCode={onInviteCode} toast={toast} />
@@ -85,7 +97,7 @@ export default function Friends({ social, onRead, onInviteCode, toast }) {
       )}
 
       <p className="tiny faint" style={{ textAlign: "center", lineHeight: 1.6 }}>
-        {sharing ? "Only accepted friends see the chapters you mark as read and the thoughts you share. Your plans and history stay private."
+        {sharing ? "Only accepted friends see the chapters you mark as read and the thoughts, verses and reflections you share. Your plans and history stay private."
           : "Sharing is off, so friends can't see your reading. You can turn it on in Settings."}
       </p>
     </div>

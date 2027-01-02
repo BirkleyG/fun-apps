@@ -1,22 +1,22 @@
 import { Icon } from "../components/Icon";
 import { Card } from "../components/ui";
-import { Avatar, SocialGate } from "../components/social";
-import { buildFeed, dayOf, REACTIONS, summarizeChapters } from "../lib/socialLogic";
+import { Avatar, SharedNote, SocialGate } from "../components/social";
+import { buildFeed, dateIn, dayOf, REACTIONS, summarizeChapters } from "../lib/socialLogic";
 import { fmtDate } from "../lib/dates";
 
-export default function Feed({ social, onWrite, onFriends, toast }) {
+export default function Feed({ social, onWrite, onReflect, onFriends, toast }) {
   const gate = SocialGate({ social });
   if (gate) return gate;
 
   const people = Object.fromEntries(social.friends.map((f) => [f.uid, f]));
   people[social.uid] = { ...social.me, uid: social.uid, name: "You" };
-  const posts = buildFeed(social.byPerson).filter((p) => people[p.uid]);
+  const posts = buildFeed(social.byPerson, social.sharedByPerson).filter((p) => people[p.uid]);
 
   return (
     <div className="page">
-      {posts.map((p) => (
+      {posts.map((p) => (p.kind === "note" ? <NotePost key={`${p.uid}-n-${p.chapter}`} note={p} person={people[p.uid]} social={social} onReflect={onReflect} /> : (
         <Post key={`${p.uid}-${p.date}`} post={p} person={people[p.uid]} people={people} social={social} onWrite={onWrite} toast={toast} />
-      ))}
+      )))}
       {!posts.length && (
         <Card className="empty">
           <span className="gate-mark"><Icon type="message" size={28} /></span>
@@ -35,6 +35,27 @@ function when(date, person) {
   if (date === dayOf(person, now)) return "Today";
   if (date === dayOf(person, new Date(now.getTime() - 86400000))) return "Yesterday";
   return fmtDate(date, { weekday: "short", month: "short", day: "numeric" });
+}
+
+function NotePost({ note, person, social, onReflect }) {
+  const mine = note.uid === social.uid;
+  const clock = mine ? { offsetMin: -new Date().getTimezoneOffset() } : person;
+  return (
+    <article className="card post">
+      <header>
+        <Avatar person={person} size={40} />
+        <div>
+          <b>{person.name}</b>
+          <span className="tiny faint">{when(dateIn(clock.tz, clock.offsetMin, new Date(note.at)), clock)}</span>
+        </div>
+      </header>
+      <SharedNote note={note} />
+      {mine && <footer>
+        <button className="react" onClick={() => onReflect(note.chapter)}><Icon type="edit" size={14} />Edit or stop sharing</button>
+        {!social.sharing && <span className="tiny faint">Hidden from friends while sharing is off</span>}
+      </footer>}
+    </article>
+  );
 }
 
 function Post({ post, person, people, social, onWrite, toast }) {

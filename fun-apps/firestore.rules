@@ -55,6 +55,20 @@ service cloud.firestore {
       allow create, update: if isMe(userId) && validProfile(request.resource.data);
       allow delete: if isMe(userId);
 
+      // Favorite verses and reflections the owner chose to share. The private journal stays in users/{uid}.
+      match /shared/{noteId} {
+        function validShared(d) {
+          return d.keys().hasOnly(['uid', 'chapter', 'verse', 'text', 'updatedAt'])
+            && d.uid == userId && shortText(d.chapter, 40) && shortText(d.text, 4000)
+            && d.verse is int && d.verse >= 0 && d.verse <= 176
+            && noteId.matches('^[0-9]{1,2}-[0-9]{1,3}$') && d.updatedAt == request.time;
+        }
+        allow read: if isMe(userId) || (isFriend(userId)
+          && get(/databases/$(database)/documents/social/$(userId)).data.sharing == true);
+        allow create, update: if isMe(userId) && validShared(request.resource.data);
+        allow delete: if isMe(userId);
+      }
+
       match /days/{date} {
         function validNote(n) {
           return n.keys().hasOnly(['chapter', 'text', 'verse', 'quote', 'at'])

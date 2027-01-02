@@ -117,3 +117,21 @@ test("nudges: friends only, once a day, no spoofing", async () => {
   await seed((d) => updateDoc(doc(d, "nudges/alice_bob"), { createdAt: Timestamp.fromMillis(Date.now() - 2 * 86400000) }));
   await assertSucceeds(setDoc(ref, nudge("alice", "bob")));
 });
+
+test("shared notes: owner writes, only accepted friends read, private journal stays closed", async () => {
+  const path = "social/alice/shared/42-3";
+  const note = (extra) => ({ uid: "alice", chapter: "John 3", verse: 16, text: "hi", updatedAt: serverTimestamp(), ...extra });
+  await befriend();
+  await assertSucceeds(setDoc(doc(db("alice"), path), note()));
+  await assertFails(setDoc(doc(db("bob"), path), note()));
+  await assertFails(setDoc(doc(db("alice"), path), note({ verse: 500 })));
+  await assertFails(setDoc(doc(db("alice"), path), note({ text: "x".repeat(4001) })));
+  await assertFails(setDoc(doc(db("alice"), path), note({ extra: 1 })));
+  await assertSucceeds(getDocs(query(collection(db("bob"), "social/alice/shared"), orderBy("updatedAt", "desc"), limit(7))));
+  await assertFails(getDoc(doc(db("carol"), path)));
+  await assertFails(getDoc(doc(db("bob"), "users/alice/apps/bible-tracker-journal-42-3")));
+  await seed((d) => updateDoc(doc(d, "social/alice"), { sharing: false }));
+  await assertFails(getDoc(doc(db("bob"), path)));
+  await assertFails(deleteDoc(doc(db("bob"), path)));
+  await assertSucceeds(deleteDoc(doc(db("alice"), path)));
+});

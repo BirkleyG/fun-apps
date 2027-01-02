@@ -11,6 +11,10 @@ const PAGE = 7; // days of history per person
 const MAX_FRIENDS = 40;
 const millis = (t) => t?.toMillis?.() ?? Date.now(); // pending server timestamps count as "now"
 
+const OK_KEY = "bt-notes-shareable:";
+const remembered = (uid) => { try { return localStorage.getItem(OK_KEY + uid) === "1"; } catch { return false; } };
+const remember = (uid, ok) => { try { localStorage.setItem(OK_KEY + uid, ok ? "1" : "0"); } catch { /* ignore */ } };
+
 export function useSocial(user, ready, sharing) {
   const uid = user?.uid;
   const [status, setStatus] = useState("loading"); // loading | on | off | error
@@ -23,6 +27,9 @@ export function useSocial(user, ready, sharing) {
   const [profiles, setProfiles] = useState({});
   const [days, setDays] = useState({});
   const [depth, setDepth] = useState(PAGE);
+  const [shared, setShared] = useState({}); // favorite verses and reflections, by person
+  // Whether the rules for shared notes are published. Only a server answer counts; remembered for offline starts.
+  const [notesOk, setNotesOk] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [, setTick] = useState(0);
   const tried = useRef("");
@@ -36,7 +43,8 @@ export function useSocial(user, ready, sharing) {
   useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 60000); return () => clearInterval(t); }, []);
 
   useEffect(() => {
-    setStatus("loading"); setMe(null); setFriendIds([]); setIncoming([]); setOutgoing([]); setReceived([]); setSent([]); setProfiles({}); setDays({});
+    setStatus("loading"); setMe(null); setFriendIds([]); setIncoming([]); setOutgoing([]); setReceived([]); setSent([]); setProfiles({}); setDays({}); setShared({});
+    setNotesOk(remembered(uid));
     if (!uid || !ready) return;
     return onSnapshot(api.profileRef(uid), { includeMetadataChanges: true }, (snap) => {
       if (!snap.exists() && snap.metadata.fromCache) return; // wait for the server before creating
@@ -82,6 +90,16 @@ export function useSocial(user, ready, sharing) {
     peopleKey.split(",").forEach((id) => {
       const drop = () => setDays((p) => ({ ...p, [id]: [] })); // not sharing, or just removed
       if (id !== uid) subs.push(onSnapshot(api.profileRef(id), (s) => setProfiles((p) => ({ ...p, [id]: s.data() || {} })), () => undefined));
+      const own = id === uid;
+      subs.push(onSnapshot(query(collection(db, "social", id, "shared"), orderBy("updatedAt", "desc"), limit(depth)), { includeMetadataChanges: own },
+        (s) => {
+          setShared((p) => ({ ...p, [id]: s.docs.map((d) => ({ ...d.data(), at: millis(d.data().updatedAt) })) }));
+          if (own && !s.metadata.fromCache) { setNotesOk(true); remember(uid, true); }
+        },
+        (e) => {
+          setShared((p) => ({ ...p, [id]: [] }));
+          if (own && e?.code === "permission-denied") { setNotesOk(false); remember(uid, false); }
+        }));
       subs.push(onSnapshot(query(collection(db, "social", id, "days"), orderBy("date", "desc"), limit(depth)),
         (s) => setDays((p) => ({ ...p, [id]: s.docs.map((d) => ({ ...d.data(), at: millis(d.data().updatedAt) })) })), drop));
     });
@@ -91,6 +109,7 @@ export function useSocial(user, ready, sharing) {
   const friends = useMemo(() => friendIds.map((id) => ({ ...profiles[id], uid: id, name: profiles[id]?.name || "Friend" }))
     .sort((a, b) => a.name.localeCompare(b.name)), [friendIds, profiles]);
   const byPerson = Object.fromEntries([uid, ...friendIds].filter(Boolean).map((id) => [id, days[id] || []]));
+  const sharedByPerson = Object.fromEntries([uid, ...friendIds].filter(Boolean).map((id) => [id, shared[id] || []]));
   const myToday = readingToday({ offsetMin: -new Date().getTimezoneOffset() }, byPerson[uid]);
   const nudges = received.filter((n) => !n.seen && friendIds.includes(n.from) && new Date(n.at).toDateString() === new Date().toDateString());
   const requests = incoming.filter((r) => !friendIds.includes(r.from));
@@ -109,13 +128,13 @@ export function useSocial(user, ready, sharing) {
   }, [uid]);
 
   return {
-    status, uid, me, sharing, friends, byPerson, myToday, requests, nudges,
+    status, uid, me, sharing, friends, byPerson, sharedByPerson, notesOn: on && notesOk, myToday, requests, nudges,
     outgoing: outgoing.filter((r) => !friendIds.includes(r.to)),
     badge: requests.length + nudges.length,
     publish, unpublish, addNote,
     retry: () => setAttempt((n) => n + 1),
     more: () => setDepth((n) => n + PAGE),
-    hasMore: Object.values(byPerson).some((d) => d.length >= depth),
+    hasMore: [...Object.values(byPerson), ...Object.values(sharedByPerson)].some((d) => d.length >= depth),
     nudged: (f) => nudgedToday(sent.find((n) => n.to === f.uid), f),
     nudge: (f) => api.sendNudge(user, f.uid),
     dismissNudges: () => nudges.forEach((n) => api.dismissNudge(n.from, uid).catch(() => undefined)),

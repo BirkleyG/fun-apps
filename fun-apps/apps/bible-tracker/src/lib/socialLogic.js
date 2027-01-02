@@ -64,11 +64,13 @@ export function cleanNote({ chapter, text, verse, quote }, at = Date.now()) {
 /** Replace this chapter's note (or add one), keeping the newest few. */
 export const withNote = (notes, note) => [...(notes || []).filter((n) => n.chapter !== note.chapter), note].slice(-NOTES_PER_DAY);
 
-/** One card per person per day, newest first. `byPerson` is { uid: [day, …] }. */
-export function buildFeed(byPerson) {
-  return Object.entries(byPerson)
-    .flatMap(([uid, days]) => (days || []).filter((d) => d.chapters?.length).map((d) => ({ ...d, uid })))
-    .sort((a, b) => (b.at || 0) - (a.at || 0) || b.date.localeCompare(a.date));
+/** One card per person per day, plus one per shared note, newest first. Both arguments are { uid: [doc, …] }. */
+export function buildFeed(byPerson, shared = {}) {
+  const days = Object.entries(byPerson)
+    .flatMap(([uid, list]) => (list || []).filter((d) => d.chapters?.length).map((d) => ({ ...d, uid })));
+  const notes = Object.entries(shared)
+    .flatMap(([uid, list]) => (list || []).map((n) => ({ ...n, uid, kind: "note" })));
+  return [...days, ...notes].sort((a, b) => (b.at || 0) - (a.at || 0) || String(b.date || "").localeCompare(String(a.date || "")));
 }
 
 // No 0/O/1/I so a code can be read aloud.

@@ -24,6 +24,7 @@ export function cleanEntry(chapter, raw) {
     chapter,
     verse: Number.isInteger(verse) && verse >= 1 && verse <= verseCount(chapter) ? verse : null,
     text: typeof raw?.text === "string" ? raw.text.slice(0, TEXT_MAX) : "",
+    share: raw?.share === true, // absent means private, so anything saved before sharing existed stays private
   };
 }
 
@@ -37,8 +38,20 @@ export function planSave(chapter, saved, changes) {
   const data = { chapter };
   if ("verse" in changes) data.verse = next.verse;
   if ("text" in changes) data.text = next.text;
+  if ("share" in changes) data.share = next.share;
   return { op: "set", data };
 }
+
+/** What happens to the copy friends read (social/{uid}/shared) after a change to the private entry. */
+export function planShare(chapter, saved, changes) {
+  const next = cleanEntry(chapter, { ...saved, ...changes });
+  if (next.share && (next.verse || next.text.trim())) return { op: "set", data: { chapter, verse: next.verse || 0, text: next.text.trim() } };
+  return saved?.share ? { op: "delete" } : { op: "none" };
+}
+export const shareIdFor = (chapter) => docIdFor(chapter).slice(DOC_PREFIX.length);
+
+/** A new note follows the remembered choice; a saved one keeps its own until the user changes it. */
+export const shareChoice = (entry, remembered, canShare) => (entry ? entry.share : canShare && remembered !== false);
 
 /** Should finishing this chapter open the favorite-verse card? */
 export function shouldAsk(chapter, { enabled, entry, busy }) {

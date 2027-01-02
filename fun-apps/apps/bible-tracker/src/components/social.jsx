@@ -29,6 +29,17 @@ export function Avatar({ person, size = 40 }) {
 }
 
 /** Calm states for when friends can't be shown. Returns null when everything is fine. */
+/** A favorite verse and/or reflection someone chose to share. */
+export function SharedNote({ note }) {
+  return (
+    <div className="thought">
+      <span className="verse-chip">{note.chapter}{note.verse ? `:${note.verse}` : ""}</span>
+      {note.verse ? <small className="faint">Favorite verse</small> : null}
+      {note.text && <p>{note.text}</p>}
+    </div>
+  );
+}
+
 export function SocialGate({ social }) {
   if (social.status === "on") return null;
   const off = social.status === "off";
@@ -146,7 +157,7 @@ export function InviteSheet({ social, code, onDone, toast }) {
         <div className="invite-who">
           <Avatar person={invite} size={72} />
           <h3>{invite.name}</h3>
-          <p className="muted">Friends see which chapters you mark as read and any thoughts you share. Nothing else.</p>
+          <p className="muted">Friends see which chapters you mark as read and the thoughts, verses and reflections you share. Nothing else.</p>
         </div>
       )}
     </Sheet>

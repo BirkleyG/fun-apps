@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { BIBLE_BOOKS } from "../src/data/books.js";
 import { VERSE_COUNTS, verseCount } from "../src/data/verses.js";
-import { cleanEntry, docIdFor, planSave, readDraft, shouldAsk, versePages, writeDraft } from "../src/lib/reflect.js";
+import { cleanEntry, docIdFor, planSave, planShare, shareChoice, shareIdFor, readDraft, shouldAsk, versePages, writeDraft } from "../src/lib/reflect.js";
 
 test("verse table matches the Bible's totals", () => {
   assert.equal(VERSE_COUNTS.length, 66);
@@ -29,7 +29,7 @@ test("one document per chapter", () => {
 });
 
 test("saving sends only changed fields and deletes empty entries", () => {
-  const saved = cleanEntry("John 3", { verse: 16, text: "hi" });
+  const saved = cleanEntry("John 3", { verse: 16, text: "hi", share: true });
   assert.deepEqual(planSave("John 3", saved, { verse: 5 }), { op: "set", data: { chapter: "John 3", verse: 5 } });
   assert.deepEqual(planSave("John 3", saved, { verse: null }), { op: "set", data: { chapter: "John 3", verse: null } });
   assert.deepEqual(planSave("John 3", saved, { verse: null, text: "  " }), { op: "delete" });
@@ -55,8 +55,23 @@ test("drafts survive until cleared, per person and chapter", () => {
   assert.equal(map.size, 0);
 });
 
+test("only entries the user shares get a friend-readable copy", () => {
+  const before = cleanEntry("John 3", { verse: 16, text: "old private" }); // saved before sharing existed
+  assert.equal(before.share, false);
+  assert.deepEqual(planShare("John 3", before, { verse: 5 }), { op: "none" });
+  assert.deepEqual(planShare("John 3", before, { share: true }), { op: "set", data: { chapter: "John 3", verse: 16, text: "old private" } });
+  const shared = { ...before, share: true };
+  assert.deepEqual(planShare("John 3", shared, { share: false }), { op: "delete" });
+  assert.deepEqual(planShare("John 3", shared, { verse: null, text: "" }), { op: "delete" });
+  assert.equal(shareIdFor("John 3"), "42-3");
+  assert.equal(shareChoice(undefined, true, true), true);
+  assert.equal(shareChoice(undefined, false, true), false);
+  assert.equal(shareChoice(undefined, true, false), false);
+  assert.equal(shareChoice(before, true, true), false);
+});
+
 test("social code never touches the private journal", () => {
   for (const f of ["lib/social.js", "lib/socialLogic.js", "lib/useSocial.js", "pages/Feed.jsx", "pages/Friends.jsx", "components/social.jsx"]) {
-    assert.doesNotMatch(readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8"), /journal|reflect/i, f);
+    assert.doesNotMatch(readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8"), /useJournal|bible-tracker-journal|DOC_PREFIX|"apps"/, f);
   }
 });

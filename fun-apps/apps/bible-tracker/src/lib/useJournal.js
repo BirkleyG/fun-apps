@@ -1,9 +1,10 @@
-// Favorite verses and reflections. Private: stored as users/{uid}/apps/bible-tracker-journal-*,
-// which the security rules already limit to their owner. Never import this from social code.
+// Favorite verses and reflections. The journal is stored as users/{uid}/apps/bible-tracker-journal-*,
+// which the security rules limit to their owner. Entries the user shares also get a separate copy in
+// social/{uid}/shared, which is all friends can read. Never import this from social code.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { collection, deleteDoc, doc, documentId, onSnapshot, query, serverTimestamp, setDoc, where } from "firebase/firestore";
 import { db } from "../firebase";
-import { cleanEntry, docIdFor, DOC_PREFIX, planSave } from "./reflect";
+import { cleanEntry, docIdFor, DOC_PREFIX, planSave, planShare, shareIdFor } from "./reflect";
 
 export function useJournal(user) {
   const [entries, setEntries] = useState({});
@@ -22,16 +23,33 @@ export function useJournal(user) {
     }, () => undefined);
   }, [uid]);
 
+  const copyRef = useCallback((chapter) => doc(db, "social", uid, "shared", shareIdFor(chapter)), [uid]);
+
   /** Resolves when the server has it; the local copy updates at once, online or not. */
   const save = useCallback((chapter, changes) => {
-    const plan = planSave(chapter, ref.current[chapter], changes);
+    const saved = ref.current[chapter];
+    const plan = planSave(chapter, saved, changes);
+    const copy = planShare(chapter, saved, changes);
     const target = doc(db, "users", uid, "apps", docIdFor(chapter));
-    if (plan.op === "set") return setDoc(target, { ...plan.data, updatedAt: serverTimestamp() }, { merge: true });
-    if (plan.op === "delete") return deleteDoc(target);
-    return Promise.resolve();
-  }, [uid]);
+    const jobs = [];
+    if (plan.op === "set") jobs.push(setDoc(target, { ...plan.data, updatedAt: serverTimestamp() }, { merge: true }));
+    if (plan.op === "delete") jobs.push(deleteDoc(target));
+    // Separate writes on purpose: a refused share must not take the private save down with it.
+    if (copy.op === "set") jobs.push(setDoc(copyRef(chapter), { uid, ...copy.data, updatedAt: serverTimestamp() }).catch((e) => {
+      if (!saved?.share) setDoc(target, { share: false }, { merge: true }).catch(() => undefined);
+      throw Object.assign(e, { shareFailed: true });
+    }));
+    if (copy.op === "delete") jobs.push(deleteDoc(copyRef(chapter)).catch((e) => { throw Object.assign(e, { unshareFailed: true }); }));
+    return Promise.all(jobs);
+  }, [uid, copyRef]);
 
-  const remove = useCallback((chapter) => deleteDoc(doc(db, "users", uid, "apps", docIdFor(chapter))), [uid]);
+  const remove = useCallback((chapter) => {
+    const shared = ref.current[chapter]?.share;
+    return Promise.all([
+      deleteDoc(doc(db, "users", uid, "apps", docIdFor(chapter))),
+      shared && deleteDoc(copyRef(chapter)).catch((e) => { throw Object.assign(e, { unshareFailed: true }); }),
+    ]);
+  }, [uid, copyRef]);
 
   return { entries, save, remove };
 }

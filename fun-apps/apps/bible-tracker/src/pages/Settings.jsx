@@ -31,7 +31,7 @@ export default function Settings({ user, settings, onSettings, goals, onUpdateGo
       <ReminderSettings user={user} toast={toast} />
 
       <Card title="Friends">
-        <Row icon="users" label="Share my reading with friends" desc="Accepted friends see the chapters you mark as read and your thoughts. Turn off to hide them; chapters read while off are never shared." on={settings.shareReading !== false} onChange={(v) => set("shareReading", v)} />
+        <Row icon="users" label="Share my reading with friends" desc="Accepted friends see the chapters you mark as read, your thoughts and the notes you share. Turn off to hide them; chapters read while off are never shared." on={settings.shareReading !== false} onChange={(v) => set("shareReading", v)} />
       </Card>
 
       <Card title="Reading">

@@ -29,7 +29,7 @@ import { shouldAsk } from "./lib/reflect";
 import { useJournal } from "./lib/useJournal";
 
 const appDocRef = (uid) => doc(db, "users", uid, "apps", "bible-tracker");
-const DEFAULT_SETTINGS = { theme: "light", crossGoalSharing: false, autoScroll: true, audio: true, translation: "ESV", shareReading: true, versePrompt: true };
+const DEFAULT_SETTINGS = { theme: "light", crossGoalSharing: false, autoScroll: true, audio: true, translation: "ESV", shareReading: true, versePrompt: true, shareNotes: true };
 const ASK_DELAY = 1400; // after the confetti; restarts while chapters are still being ticked off
 captureInvite();
 
@@ -161,7 +161,19 @@ export default function App() {
     setAsk((a) => { if (a === ch) askDirty.current = false; return a === ch ? null : a; });
   };
   useEffect(() => { closeAsk(); setReflect(null); }, [user?.uid, closeAsk]);
-  const journalFailed = () => showToast("That couldn't be saved. Check your connection.");
+  const journalFailed = (e) => showToast(e?.unshareFailed ? "Couldn't remove it from friends' feed. Try again."
+    : e?.shareFailed ? "Saved for you, but it couldn't be shared." : "That couldn't be saved. Check your connection.");
+  const share = {
+    state: settings.shareReading === false ? "setting" : social.notesOn ? "ok" : "unavailable",
+    remembered: settings.shareNotes !== false,
+  };
+  // Saves, remembers the share choice if the switch was touched, and says who can see it.
+  const keep = (chapter, changes, choice, done) => {
+    journal.save(chapter, changes).catch(journalFailed);
+    if (choice != null) setSettings((s) => ({ ...s, shareNotes: choice }));
+    const shared = changes.share ?? journal.entries[chapter]?.share;
+    showToast(`${done}${shared && share.state === "ok" ? " · friends can see it" : " · only you can see it"}`);
+  };
 
   // ── derived ──
   const activeGoal = goals.find((g) => g.id === activeGoalId) || null;
@@ -306,7 +318,7 @@ export default function App() {
             banner={<NudgeBanner social={social} />}
             prompt={prompt && !ask && <ThoughtPrompt chapter={prompt} onWrite={() => write(prompt)} onDismiss={() => setPrompt(null)} />} />}
           {page === "friends" && <Friends social={social} onRead={goRead} onInviteCode={setInvite} toast={showToast} />}
-          {page === "feed" && <Feed social={social} onWrite={write} onFriends={() => switchPage("friends")} toast={showToast} />}
+          {page === "feed" && <Feed social={social} onWrite={write} onReflect={(chapter) => setReflect({ chapter })} onFriends={() => switchPage("friends")} toast={showToast} />}
           {page === "analytics" && <div className="insight-switch"><div className="seg">
             {[["stats", "Your stats"], ["discoveries", "Discoveries"], ["journal", "Journal"]].map(([k, l]) => <button key={k} className={insight === k ? "on" : ""} onClick={() => setInsight(k)}>{l}</button>)}
           </div></div>}
@@ -336,13 +348,13 @@ export default function App() {
         {writing && <ThoughtSheet initial={writing} chapters={todays.includes(writing) ? todays : [...todays, writing]} notes={social.myToday?.notes}
           onClose={() => setWriting(null)}
           onSave={(note) => { setPrompt(null); social.addNote(note).catch(() => showToast("Your thought couldn't be shared. Try again in a moment.")); showToast("Shared with your friends"); }} />}
-        {ask && <VerseDock key={ask} chapter={ask} hidden={!!(sheet || writing || reflect || celebrate || invite)}
+        {ask && <VerseDock key={ask} chapter={ask} entry={journal.entries[ask]} share={share} hidden={!!(sheet || writing || reflect || celebrate || invite)}
           onDirty={(d) => { askDirty.current = d; }} onClose={closeAsk}
-          onKeep={(verse) => { journal.save(ask, { verse }).catch(journalFailed); closeAsk(); showToast(`Kept ${ask}:${verse} in your journal`); }}
-          onWrite={(verse) => { clearToast(); setReflect({ chapter: ask, verse }); closeAsk(); }} />}
-        {reflect && <ReflectSheet key={reflect.chapter} uid={user.uid} chapter={reflect.chapter} startVerse={reflect.verse} entry={journal.entries[reflect.chapter]}
+          onKeep={(changes, choice) => { keep(ask, changes, choice, `Kept ${ask}:${changes.verse}`); closeAsk(); }}
+          onWrite={(verse, choice) => { clearToast(); setReflect({ chapter: ask, verse, share: choice }); closeAsk(); }} />}
+        {reflect && <ReflectSheet key={reflect.chapter} uid={user.uid} chapter={reflect.chapter} startVerse={reflect.verse} startShare={reflect.share} share={share} entry={journal.entries[reflect.chapter]}
           onClose={() => setReflect(null)}
-          onSave={(changes) => { journal.save(reflect.chapter, changes).catch(journalFailed); showToast("Saved to your journal"); }}
+          onSave={(changes, choice) => keep(reflect.chapter, changes, choice, "Saved")}
           onDelete={() => { journal.remove(reflect.chapter).catch(journalFailed); showToast("Deleted from your journal"); }} />}
         {invite && social.status === "on" && <InviteSheet social={social} code={invite} onDone={finishInvite} toast={showToast} />}
         {celebrate && <Celebration {...celebrate} onClose={() => setCelebrate(null)} />}
