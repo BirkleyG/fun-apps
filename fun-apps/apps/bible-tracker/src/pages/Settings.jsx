@@ -47,6 +47,7 @@ export default function Settings({ user, settings, onSettings, goals, onUpdateGo
             {TRANSLATIONS.map((t) => <option key={t}>{t}</option>)}
           </select>
         </div>
+        <Row icon="bookmark" label="Ask for a favorite verse" desc="An optional card after you finish a chapter. Your journal is under Analytics either way." on={settings.versePrompt !== false} onChange={(v) => set("versePrompt", v)} />
         <Row icon="audio" label="Choir sound" desc="A short “Ahh-AHHH!” when you finish a chapter" on={settings.audio} onChange={(v) => set("audio", v)} />
         <Row icon="link" label="Count across plans" desc="Reading a chapter checks it off in every plan that has it" on={settings.crossGoalSharing} onChange={(v) => set("crossGoalSharing", v)} />
         <Row icon="arrow-right" label="Jump to next chapter" desc="Scroll to what's up next when you open a plan" on={settings.autoScroll} onChange={(v) => set("autoScroll", v)} />

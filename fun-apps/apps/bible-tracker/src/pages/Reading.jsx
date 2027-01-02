@@ -9,7 +9,7 @@ import { bookProgressInPlan } from "../lib/plans";
 export const readUrl = (chapter, translation = "ESV") =>
   `https://www.biblegateway.com/passage/?search=${encodeURIComponent(chapter)}&version=${encodeURIComponent(translation)}`;
 
-export default function Reading({ goal, settings, streak, readToday, onComplete, onUncomplete, onNewPlan, banner, prompt }) {
+export default function Reading({ goal, settings, streak, readToday, onComplete, onUncomplete, onNewPlan, banner, prompt, entries = {}, onReflect }) {
   const heroRef = useRef(null);
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [groupsShown, setGroupsShown] = useState(5);
@@ -68,7 +68,8 @@ export default function Reading({ goal, settings, streak, readToday, onComplete,
           </div>
           <div style={{ maxHeight: showAllHistory ? 320 : "none", overflowY: "auto" }}>
             {history.map((ch) => (
-              <button key={ch} className="history-row" onClick={() => onUncomplete(ch)} title="Mark as unread">
+              <div key={ch} className="history-line">
+              <button className="history-row" onClick={() => onUncomplete(ch)} title="Mark as unread">
                 <span style={{ display: "flex", alignItems: "center", gap: 9 }}>
                   <Icon type="check-circle" size={15} color="var(--leaf-2)" />
                   <span>{ch}</span>
@@ -77,6 +78,10 @@ export default function Reading({ goal, settings, streak, readToday, onComplete,
                   {dateMap[ch] ? fmtShort(dateMap[ch]) : "earlier"} <Icon type="undo" size={12} />
                 </span>
               </button>
+              <button className={`history-note ${entries[ch] ? "on" : ""}`} onClick={() => onReflect(ch)} aria-label={`${entries[ch] ? "Open" : "Add"} your verse and reflection for ${ch}`} title="Your verse and reflection (private)">
+                {entries[ch]?.verse ? <span className="verse-chip num">v. {entries[ch].verse}</span> : <Icon type="edit" size={15} />}
+              </button>
+              </div>
             ))}
           </div>
         </section>

@@ -24,9 +24,13 @@ import Friends from "./pages/Friends";
 import Feed from "./pages/Feed";
 import { captureInvite, clearInvite, InviteSheet, NudgeBanner, pendingInvite, ThoughtPrompt, ThoughtSheet } from "./components/social";
 import { useSocial } from "./lib/useSocial";
+import { Journal, ReflectSheet, VerseDock } from "./components/reflect";
+import { shouldAsk } from "./lib/reflect";
+import { useJournal } from "./lib/useJournal";
 
 const appDocRef = (uid) => doc(db, "users", uid, "apps", "bible-tracker");
-const DEFAULT_SETTINGS = { theme: "light", crossGoalSharing: false, autoScroll: true, audio: true, translation: "ESV", shareReading: true };
+const DEFAULT_SETTINGS = { theme: "light", crossGoalSharing: false, autoScroll: true, audio: true, translation: "ESV", shareReading: true, versePrompt: true };
+const ASK_DELAY = 1400; // after the confetti; restarts while chapters are still being ticked off
 captureInvite();
 
 function useResolvedTheme(pref) {
@@ -65,11 +69,16 @@ export default function App() {
   const pending = useRef(null);
   const markedDay = useRef(null);
   const contentRef = useRef(null);
-  const [insight, setInsight] = useState("stats"); // stats | discoveries
+  const [insight, setInsight] = useState("stats"); // stats | discoveries | journal
+  const [ask, setAsk] = useState(null); // chapter offered the favorite-verse card
+  const [reflect, setReflect] = useState(null); // { chapter, verse } open in the editor
+  const askTimer = useRef(null);
+  const askDirty = useRef(false);
   const [prompt, setPrompt] = useState(null); // chapter just read, offered for a thought
   const [writing, setWriting] = useState(null);
   const [invite, setInvite] = useState(pendingInvite);
   const social = useSocial(user, loadState === "ready", settings.shareReading !== false);
+  const journal = useJournal(user);
   // Latest readings for undo buttons created during an earlier render.
   const readingsRef = useRef({ goals, randomReadings });
   readingsRef.current = { goals, randomReadings };
@@ -139,6 +148,21 @@ export default function App() {
     return () => { document.removeEventListener("visibilitychange", onHide); window.removeEventListener("pagehide", flush); };
   }, [flush]);
 
+  // ── favorite verse / reflection ──
+  const closeAsk = useCallback(() => { clearTimeout(askTimer.current); askDirty.current = false; setAsk(null); }, []);
+  // One card at a time, for the latest chapter. A half-made choice is never swapped out.
+  const queueAsk = (ch) => {
+    if (!shouldAsk(ch, { enabled: settings.versePrompt !== false, entry: journal.entries[ch], busy: askDirty.current })) return;
+    closeAsk();
+    askTimer.current = setTimeout(() => setAsk(ch), ASK_DELAY);
+  };
+  const dropAsk = (ch) => {
+    clearTimeout(askTimer.current);
+    setAsk((a) => { if (a === ch) askDirty.current = false; return a === ch ? null : a; });
+  };
+  useEffect(() => { closeAsk(); setReflect(null); }, [user?.uid, closeAsk]);
+  const journalFailed = () => showToast("That couldn't be saved. Check your connection.");
+
   // ── derived ──
   const activeGoal = goals.find((g) => g.id === activeGoalId) || null;
   const streak = useMemo(() => {
@@ -169,6 +193,7 @@ export default function App() {
     navigator.vibrate?.(12);
     noteReadToday();
     social.publish(ch, entry.date);
+    queueAsk(ch);
     if (social.status === "on" && social.sharing) setPrompt(ch);
 
     const bk = getBook(ch);
@@ -189,6 +214,7 @@ export default function App() {
     const kept = [...extra, ...all.flatMap((g) => (g.readings || []).filter((r) => !hit(r, g) && !r.backfilled))];
     dates.forEach((date) => { if (!kept.some((r) => r.chapter === ch && r.date === date)) social.unpublish(ch, date); });
     setPrompt((p) => (p === ch ? null : p));
+    dropAsk(ch); // anything already saved in the journal is kept
     setGoals((p) => p.map((g) => {
       if (ts == null && g.id !== activeGoalId) return g;
       const readings = (g.readings || []).filter((r) => !(r.chapter === ch && (ts == null || r.ts === ts)));
@@ -207,6 +233,7 @@ export default function App() {
     setRandomReadings((p) => [...p, { chapter: ch, date: todayStr(), ts: Date.now() }]);
     noteReadToday();
     social.publish(ch, todayStr());
+    queueAsk(ch);
     if (social.status === "on" && social.sharing) setPrompt(ch);
     showToast(`Logged ${ch}`);
   };
@@ -275,15 +302,18 @@ export default function App() {
 
         <main className="content" ref={contentRef}>
           {page === "main" && <Reading goal={activeGoal} settings={settings} streak={streak} readToday={readToday} onComplete={complete} onUncomplete={askUncomplete} onNewPlan={() => setSheet("newPlan")}
+            entries={journal.entries} onReflect={(chapter) => setReflect({ chapter })}
             banner={<NudgeBanner social={social} />}
-            prompt={prompt && <ThoughtPrompt chapter={prompt} onWrite={() => write(prompt)} onDismiss={() => setPrompt(null)} />} />}
+            prompt={prompt && !ask && <ThoughtPrompt chapter={prompt} onWrite={() => write(prompt)} onDismiss={() => setPrompt(null)} />} />}
           {page === "friends" && <Friends social={social} onRead={goRead} onInviteCode={setInvite} toast={showToast} />}
           {page === "feed" && <Feed social={social} onWrite={write} onFriends={() => switchPage("friends")} toast={showToast} />}
           {page === "analytics" && <div className="insight-switch"><div className="seg">
-            {[["stats", "Your stats"], ["discoveries", "Discoveries"]].map(([k, l]) => <button key={k} className={insight === k ? "on" : ""} onClick={() => setInsight(k)}>{l}</button>)}
+            {[["stats", "Your stats"], ["discoveries", "Discoveries"], ["journal", "Journal"]].map(([k, l]) => <button key={k} className={insight === k ? "on" : ""} onClick={() => setInsight(k)}>{l}</button>)}
           </div></div>}
           {page === "analytics" && insight === "stats" && <Analytics goals={goals} randomReadings={randomReadings} activeGoalId={activeGoalId} onOpenWrapped={() => setSheet("wrapped")} />}
           {page === "analytics" && insight === "discoveries" && <Discoveries goals={goals} randomReadings={randomReadings} />}
+          {page === "analytics" && insight === "journal" && <Journal entries={journal.entries} onOpen={(chapter) => setReflect({ chapter })}
+            finished={[...goals.flatMap((g) => g.readings || []), ...randomReadings].map((r) => r.chapter)} />}
           {page === "settings" && <Settings user={user} settings={settings} onSettings={setSettings} goals={goals} onUpdateGoal={updateGoal} onDeleteGoal={deleteGoal}
             onOpenWrapped={() => setSheet("wrapped")} toast={showToast} onSignOut={() => { flush(); signOut(auth).catch(() => undefined); }} />}
         </main>
@@ -306,6 +336,14 @@ export default function App() {
         {writing && <ThoughtSheet initial={writing} chapters={todays.includes(writing) ? todays : [...todays, writing]} notes={social.myToday?.notes}
           onClose={() => setWriting(null)}
           onSave={(note) => { setPrompt(null); social.addNote(note).catch(() => showToast("Your thought couldn't be shared. Try again in a moment.")); showToast("Shared with your friends"); }} />}
+        {ask && <VerseDock key={ask} chapter={ask} hidden={!!(sheet || writing || reflect || celebrate || invite)}
+          onDirty={(d) => { askDirty.current = d; }} onClose={closeAsk}
+          onKeep={(verse) => { journal.save(ask, { verse }).catch(journalFailed); closeAsk(); showToast(`Kept ${ask}:${verse} in your journal`); }}
+          onWrite={(verse) => { clearToast(); setReflect({ chapter: ask, verse }); closeAsk(); }} />}
+        {reflect && <ReflectSheet key={reflect.chapter} uid={user.uid} chapter={reflect.chapter} startVerse={reflect.verse} entry={journal.entries[reflect.chapter]}
+          onClose={() => setReflect(null)}
+          onSave={(changes) => { journal.save(reflect.chapter, changes).catch(journalFailed); showToast("Saved to your journal"); }}
+          onDelete={() => { journal.remove(reflect.chapter).catch(journalFailed); showToast("Deleted from your journal"); }} />}
         {invite && social.status === "on" && <InviteSheet social={social} code={invite} onDone={finishInvite} toast={showToast} />}
         {celebrate && <Celebration {...celebrate} onClose={() => setCelebrate(null)} />}
         <Confetti origin={confetti} />

@@ -432,3 +432,29 @@ button.react:hover { background: var(--leaf-wash); }
 @keyframes tap { 0%, 100% { transform: scale(1.15); opacity: 0.6; } 50% { transform: scale(0.75); opacity: 1; } }
 @keyframes ph-up { from { transform: translateY(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .finger, .ph-menu, .ph-confirm, .ph-home { animation: none; } }
+
+/* ── favorite verse + reflections ───────────────────────────────────────── */
+.reflect-dock { position: fixed; z-index: 150; left: 8px; right: 8px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); max-width: 440px; margin: 0 auto; max-height: calc(100dvh - 150px); display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 22px; box-shadow: var(--shadow-lg); animation: sheetUp 0.5s var(--ease) both; }
+.dock-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 14px 14px 8px 18px; }
+.dock-head h2 { font-family: "Cormorant Garamond", serif; font-size: 24px; font-weight: 600; line-height: 1.15; }
+.dock-body { padding: 2px 14px 6px; overflow-y: auto; min-height: 0; }
+.dock-write { display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 6px 6px; color: var(--leaf); font-weight: 600; }
+.dock-write span { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-weight: 400; }
+.dock-foot { display: flex; gap: 8px; padding: 10px 14px 14px; border-top: 1px solid var(--line); }
+.dock-foot .btn { flex: 1; padding: 11px; }
+.dock-foot .btn-primary { flex: 2; }
+.verse-picker { display: grid; gap: 10px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.verse-picker .chip.has:not(.on) { border-color: var(--leaf-2); color: var(--leaf); }
+.verse-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px 4px; justify-items: center; align-content: start; }
+.verse-dot { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: color-mix(in srgb, var(--leaf-soft) 45%, transparent); color: var(--ink-2); font-size: 15px; transition: background 0.2s, transform 0.2s var(--ease); }
+.verse-dot.on { background: var(--leaf); border-color: var(--leaf); color: var(--on-leaf); font-weight: 700; transform: scale(1.1); }
+body:has(.reflect-dock:not([style*="none"])) .toast { top: calc(12px + env(safe-area-inset-top, 0px)); bottom: auto; width: max-content; max-width: calc(100vw - 24px); }
+.history-line { display: flex; align-items: center; gap: 4px; }
+.history-note { flex-shrink: 0; min-width: 40px; height: 36px; display: grid; place-items: center; border-radius: 10px; color: var(--ink-3); }
+.history-note:hover, .history-note.on { color: var(--leaf); }
+.history-note:hover { background: var(--leaf-wash); }
+.foot-left { margin-right: auto; display: flex; gap: 6px; align-items: center; }
+.journal-snip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; }
+@media (min-width: 1000px) { .reflect-dock { left: auto; right: 24px; bottom: 24px; width: 380px; } }
+.verse-picker .chips { display: grid; grid-template-columns: repeat(3, 1fr); overflow: visible; }
+.verse-picker .chip { padding: 7px 10px; }
